@@ -1,102 +1,241 @@
 @extends('layouts.admin')
 
 @section('title', 'Rekap Pendapatan — Admin Garés')
-@section('page_title', 'Rekap & Analitik Pendapatan')
-@section('page_subtitle', 'Tinjauan performa reservasi dan rekapitulasi keuangan seluruh venue.')
+@section('page_title', 'Rekap Pendapatan')
+@section('page_subtitle', 'Pantau tren pendapatan tahunan maupun bulanan serta rincian per GOR dan court.')
 
 @section('content')
 <div class="space-y-6">
-    <!-- Stat Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <div class="glass-card p-6 rounded-3xl border border-slate-200/90 flex items-center gap-4">
-            <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl">
-                <i class="ri-money-dollar-circle-line"></i>
-            </div>
-            <div>
-                <p class="text-xs font-semibold text-slate-400">Total Pendapatan Terverifikasi</p>
-                <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
-                    Rp {{ number_format($totalPendapatan, 0, ',', '.') }}
-                </h3>
-            </div>
+
+    <!-- Top Action Bar -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Rekap Pendapatan</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Pantau tren pendapatan tahunan maupun bulanan serta rincian per GOR dan court.</p>
         </div>
 
-        <div class="glass-card p-6 rounded-3xl border border-slate-200/90 flex items-center gap-4">
-            <div class="w-12 h-12 rounded-2xl bg-sky-50 text-[#2C99D6] flex items-center justify-center text-2xl">
-                <i class="ri-file-list-3-line"></i>
-            </div>
-            <div>
-                <p class="text-xs font-semibold text-slate-400">Total Transaksi Sesi</p>
-                <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
-                    {{ $totalBooking }} Reservasi
-                </h3>
-            </div>
-        </div>
-
-        <div class="glass-card p-6 rounded-3xl border border-slate-200/90 flex items-center gap-4">
-            <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-2xl">
-                <i class="ri-shield-check-line"></i>
-            </div>
-            <div>
-                <p class="text-xs font-semibold text-slate-400">Audit & Integritas Data</p>
-                <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
-                    TiDB Terhubung
-                </h3>
-            </div>
+        <div class="flex items-center gap-3">
+            <a href="{{ route('admin.rekap.ekspor_pdf', request()->query()) }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 shadow-sm transition">
+                <i class="ri-file-pdf-2-line text-[#EB2F33] text-base"></i>
+                <span>Ekspor PDF</span>
+            </a>
+            <a href="{{ route('admin.rekap.ekspor_excel', request()->query()) }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5B7A] hover:bg-[#0D4F6A] text-white text-xs font-bold shadow-sm transition">
+                <i class="ri-file-excel-2-line text-base"></i>
+                <span>Ekspor Excel</span>
+            </a>
         </div>
     </div>
 
-    <!-- Recent Bookings Table -->
-    <div class="glass-card rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm">
-        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
-            <h2 class="font-bold text-base text-slate-800">Transaksi Terbaru Seluruh GOR</h2>
-            <span class="text-xs text-slate-400">10 Transaksi Terakhir</span>
+    <!-- Filter Bar Card -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-3 sm:px-6 sm:py-3.5 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <!-- Segmented Toggle Tahunan vs Bulanan -->
+        <div class="inline-flex items-center p-1 bg-slate-100 rounded-xl self-start md:self-auto">
+            <a href="{{ route('admin.rekap', array_merge(request()->query(), ['periode' => 'tahunan'])) }}"
+               class="px-5 py-1.5 rounded-lg text-xs font-bold transition-all {{ $periode === 'tahunan' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800' }}">
+                Tahunan
+            </a>
+            <a href="{{ route('admin.rekap', array_merge(request()->query(), ['periode' => 'bulanan'])) }}"
+               class="px-5 py-1.5 rounded-lg text-xs font-bold transition-all {{ $periode === 'bulanan' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800' }}">
+                Bulanan
+            </a>
         </div>
 
+        <!-- Filter Dropdown Form -->
+        <form method="GET" action="{{ route('admin.rekap') }}" id="filterForm" class="flex items-center gap-2 text-xs">
+            <input type="hidden" name="periode" value="{{ $periode }}">
+
+            @if($periode === 'tahunan')
+                <span class="text-slate-500 font-semibold">Rentang Tahun</span>
+                <select name="tahun_awal" onchange="document.getElementById('filterForm').submit()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold focus:outline-none focus:border-[#2C99D6] transition">
+                    @foreach($availableYears as $y)
+                        <option value="{{ $y }}" {{ $tahunAwal == $y ? 'selected' : '' }}>{{ $y }}</option>
+                    @endforeach
+                </select>
+                <span class="text-slate-400">–</span>
+                <select name="tahun_akhir" onchange="document.getElementById('filterForm').submit()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold focus:outline-none focus:border-[#2C99D6] transition">
+                    @foreach($availableYears as $y)
+                        <option value="{{ $y }}" {{ $tahunAkhir == $y ? 'selected' : '' }}>{{ $y }}</option>
+                    @endforeach
+                </select>
+            @else
+                <span class="text-slate-500 font-semibold">Pilih Bulan & Tahun</span>
+                <select name="bulan" onchange="document.getElementById('filterForm').submit()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold focus:outline-none focus:border-[#2C99D6] transition">
+                    @for($m = 1; $m <= 12; $m++)
+                        <option value="{{ $m }}" {{ $bulan == $m ? 'selected' : '' }}>
+                            {{ \Carbon\Carbon::create(2026, $m, 1)->locale('id')->isoFormat('MMMM') }}
+                        </option>
+                    @endfor
+                </select>
+                <select name="tahun" onchange="document.getElementById('filterForm').submit()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold focus:outline-none focus:border-[#2C99D6] transition">
+                    @foreach($availableYears as $y)
+                        <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>{{ $y }}</option>
+                    @endforeach
+                </select>
+            @endif
+        </form>
+    </div>
+
+    <!-- Area Chart Card (Tren Pendapatan) -->
+    <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900">Tren Pendapatan</h2>
+                <p class="text-xs text-slate-400 mt-0.5">
+                    @if($periode === 'tahunan')
+                        Mode Tahunan • {{ $tahunAwal }} – {{ $tahunAkhir }}
+                    @else
+                        Mode Bulanan • {{ \Carbon\Carbon::create($tahun, $bulan)->locale('id')->isoFormat('MMMM Y') }}
+                    @endif
+                </p>
+            </div>
+            <div class="sm:text-right">
+                <span class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total Semua Pendapatan</span>
+                <span class="text-2xl sm:text-3xl font-black text-[#0F5B7A] tracking-tight">
+                    Rp {{ number_format($totalPendapatan, 0, ',', '.') }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div class="w-full relative" style="height: 280px;">
+            <canvas id="revenueChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Tabel Rincian Breakdown per GOR & Court -->
+    <div class="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
-                    <tr class="bg-slate-50/80 text-slate-500 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200/60">
-                        <th class="p-4 pl-6">Kode Booking</th>
-                        <th class="p-4">Venue & Court</th>
-                        <th class="p-4">Pemesan</th>
-                        <th class="p-4">Tanggal & Waktu</th>
-                        <th class="p-4">Total</th>
-                        <th class="p-4 pr-6">Status Bayar</th>
+                    <tr class="bg-slate-50/70 border-b border-slate-100 text-slate-400 font-bold uppercase text-[11px] tracking-wider">
+                        <th class="py-4 px-6">Lapangan / GOR</th>
+                        <th class="py-4 px-6">Court</th>
+                        <th class="py-4 px-6">Jumlah Booking</th>
+                        <th class="py-4 px-6 text-right">Nominal Pendapatan</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
-                    @forelse($recentBookings as $b)
-                        <tr class="hover:bg-slate-50/60 transition-colors">
-                            <td class="p-4 pl-6 font-mono font-bold text-slate-800">{{ $b->kode_booking }}</td>
-                            <td class="p-4">
-                                <span class="font-semibold text-slate-800 block">{{ $b->lapangan->nama_court ?? '-' }}</span>
-                                <span class="text-[11px] text-slate-400">{{ $b->lapangan->nama_gor ?? '-' }}</span>
-                            </td>
-                            <td class="p-4">{{ $b->nama_pemesan }}</td>
-                            <td class="p-4">
-                                <span class="block">{{ \Carbon\Carbon::parse($b->tanggal)->format('d/m/Y') }}</span>
-                                <span class="text-[11px] text-slate-400">{{ substr($b->jam_mulai, 0, 5) }} - {{ substr($b->jam_selesai, 0, 5) }}</span>
-                            </td>
-                            <td class="p-4 font-bold text-slate-900">Rp {{ number_format($b->total_harga, 0, ',', '.') }}</td>
-                            <td class="p-4 pr-6">
-                                <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase
-                                    {{ $b->status_bayar === 'lunas' ? 'bg-emerald-100 text-emerald-700' : '' }}
-                                    {{ $b->status_bayar === 'belum_bayar' ? 'bg-amber-100 text-amber-700' : '' }}
-                                    {{ $b->status_bayar === 'refund' ? 'bg-red-100 text-[#EB2F33]' : '' }}
-                                    {{ $b->status_bayar === 'keranjang' ? 'bg-slate-100 text-slate-700' : '' }}
-                                ">
-                                    {{ $b->status_bayar }}
-                                </span>
-                            </td>
+                    @forelse($courtBreakdown as $c)
+                        <tr class="hover:bg-slate-50/50 transition-colors">
+                            <td class="py-4 px-6 font-bold text-slate-900">{{ $c->nama_gor }}</td>
+                            <td class="py-4 px-6 text-slate-600">{{ $c->nama_court }}</td>
+                            <td class="py-4 px-6 font-medium text-slate-700">{{ number_format($c->total_booking, 0, ',', '.') }} Booking</td>
+                            <td class="py-4 px-6 text-right font-mono font-bold text-slate-900">Rp {{ number_format($c->total_pendapatan, 0, ',', '.') }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="p-8 text-center text-slate-400 text-xs">Belum ada transaksi.</td>
+                            <td colspan="4" class="p-8 text-center text-slate-400 text-xs">Belum ada rincian data transaksi untuk periode ini.</td>
                         </tr>
                     @endforelse
+
+                    <!-- Grand Total Row -->
+                    <tr class="bg-slate-50/80 font-bold border-t-2 border-slate-200">
+                        <td class="py-5 px-6 font-black text-slate-900 text-sm">Total Keseluruhan</td>
+                        <td class="py-5 px-6"></td>
+                        <td class="py-5 px-6 font-bold text-slate-900 text-sm">{{ number_format($totalTransaksi, 0, ',', '.') }} Booking</td>
+                        <td class="py-5 px-6 text-right font-black text-[#2C99D6] text-base font-mono">Rp {{ number_format($totalPendapatan, 0, ',', '.') }}</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
     </div>
+
 </div>
 @endsection
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const ctx = document.getElementById('revenueChart').getContext('2d');
+
+    const labels = @json($chartLabels);
+    const dataValues = @json($chartValues);
+
+    // Create subtle gradient under the curve
+    const gradient = ctx.createLinearGradient(0, 0, 0, 260);
+    gradient.addColorStop(0, 'rgba(44, 153, 214, 0.22)');
+    gradient.addColorStop(1, 'rgba(44, 153, 214, 0.00)');
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Pendapatan',
+                data: dataValues,
+                fill: true,
+                backgroundColor: gradient,
+                borderColor: '#2C99D6',
+                borderWidth: 3.5,
+                tension: 0.45,
+                pointBackgroundColor: '#ffffff',
+                pointBorderColor: '#2C99D6',
+                pointBorderWidth: 2.5,
+                pointRadius: 5,
+                pointHoverRadius: 7,
+                pointHoverBackgroundColor: '#2C99D6',
+                pointHoverBorderColor: '#ffffff',
+                pointHoverBorderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    backgroundColor: '#0F172A',
+                    titleColor: '#94A3B8',
+                    bodyColor: '#FFFFFF',
+                    titleFont: { size: 10, weight: 'bold' },
+                    bodyFont: { size: 12, weight: 'bold' },
+                    padding: { top: 8, bottom: 8, left: 12, right: 12 },
+                    cornerRadius: 8,
+                    displayColors: false,
+                    callbacks: {
+                        label: function (context) {
+                            return 'Rp ' + Number(context.raw).toLocaleString('id-ID');
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: {
+                        display: false,
+                        drawBorder: false,
+                    },
+                    ticks: {
+                        color: '#64748B',
+                        font: { size: 11, weight: '600' }
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    grid: {
+                        color: '#F1F5F9',
+                        drawBorder: false,
+                        borderDash: [5, 5]
+                    },
+                    ticks: {
+                        color: '#94A3B8',
+                        font: { size: 10 },
+                        callback: function (val) {
+                            if (val >= 1000000) {
+                                return 'Rp ' + (val / 1000000).toFixed(0) + ' Jt';
+                            } else if (val >= 1000) {
+                                return 'Rp ' + (val / 1000).toFixed(0) + ' Rb';
+                            }
+                            return 'Rp ' + val;
+                        }
+                    }
+                }
+            }
+        }
+    });
+});
+</script>
+@endpush

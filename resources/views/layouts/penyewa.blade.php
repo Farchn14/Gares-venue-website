@@ -32,14 +32,22 @@
                 <img src="{{ asset('images/brand/Logo Garés.png') }}" alt="Garés Logo" class="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105 duration-200">
             </a>
 
-            <!-- Input Search Lapangan di Tengah (HANYA Muncul di Halaman Katalog Lapangan & Bekerja Real-Time) -->
+            <!-- Input Search Lapangan di Tengah (HANYA Muncul di Halaman Katalog Lapangan & Mengikuti Style Search Bar) -->
             @if(request()->routeIs('lapangan.index'))
-                <div class="flex-1 max-w-md mx-2 sm:mx-6">
-                    <div class="relative">
-                        <input type="text" id="navbar-top-search" value="{{ request('cari') }}" placeholder="Cari nama GOR atau lapangan..."
-                               class="w-full pl-9 pr-4 py-2 sm:py-2.5 rounded-full border border-slate-200 bg-slate-50/80 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100 focus:outline-none transition-all shadow-2xs">
-                        <i class="ri-search-2-line absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                    </div>
+                <div class="flex-1 max-w-xl mx-2 sm:mx-6">
+                    <form action="{{ route('lapangan.index') }}" method="GET" class="relative w-full" id="header-search-form">
+                        @if(request('kategori')) <input type="hidden" name="kategori" value="{{ request('kategori') }}"> @endif
+                        @if(request('kota')) <input type="hidden" name="kota" value="{{ request('kota') }}"> @endif
+                        @if(request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
+                        @if(request('harga_min')) <input type="hidden" name="harga_min" value="{{ request('harga_min') }}"> @endif
+                        @if(request('harga_max')) <input type="hidden" name="harga_max" value="{{ request('harga_max') }}"> @endif
+
+                        <input type="text" name="cari" id="navbar-top-search" value="{{ request('cari') }}" placeholder="Cari nama GOR atau lapangan..."
+                               class="w-full pl-5 pr-12 py-2 sm:py-2.5 rounded-full border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100 focus:outline-none transition-all shadow-xs">
+                        <button type="submit" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#2C99D6] hover:bg-[#2284bc] active:scale-95 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer" title="Cari">
+                            <i class="ri-search-2-line text-xs sm:text-sm"></i>
+                        </button>
+                    </form>
                 </div>
             @else
                 <div class="flex-1"></div>
@@ -253,6 +261,63 @@
         </div>
     </footer>
     @endunless
+
+    <!-- Banner Accept All Cookies -->
+    <div id="gares-cookie-banner" class="hidden fixed bottom-6 left-6 right-6 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl p-4 sm:p-5 transition-all duration-300 transform translate-y-4 opacity-0">
+        <div class="flex items-start gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-sky-50 text-[#2C99D6] flex items-center justify-center text-xl shrink-0">
+                <i class="ri-shield-check-line"></i>
+            </div>
+            <div class="flex-1 space-y-1.5">
+                <h4 class="text-xs sm:text-sm font-bold text-slate-900">Persetujuan Cookie & Privasi</h4>
+                <p class="text-[11px] sm:text-xs text-slate-500 leading-relaxed">
+                    Kami menggunakan cookie untuk memastikan sistem reservasi lapangan berjalan optimal, mengingat sesi akun Anda, dan meningkatkan kenyamanan pemesanan.
+                </p>
+                <div class="flex items-center gap-2 pt-2">
+                    <button type="button" onclick="acceptAllCookies()" class="px-4 py-2 rounded-xl bg-[#2C99D6] hover:bg-[#2380b5] active:scale-95 text-white text-xs font-bold transition shadow-sm shadow-sky-200 cursor-pointer">
+                        Accept All Cookies
+                    </button>
+                    <button type="button" onclick="dismissCookieBanner()" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold transition cursor-pointer">
+                        Hanya Wajib
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function initCookieBanner() {
+            if (!localStorage.getItem('gares_cookies_accepted')) {
+                const banner = document.getElementById('gares-cookie-banner');
+                if (banner) {
+                    setTimeout(() => {
+                        banner.classList.remove('hidden');
+                        requestAnimationFrame(() => {
+                            banner.classList.remove('translate-y-4', 'opacity-0');
+                            banner.classList.add('translate-y-0', 'opacity-100');
+                        });
+                    }, 400);
+                }
+            }
+        }
+        function acceptAllCookies() {
+            localStorage.setItem('gares_cookies_accepted', 'all');
+            closeCookieBannerAnimation();
+        }
+        function dismissCookieBanner() {
+            localStorage.setItem('gares_cookies_accepted', 'essential');
+            closeCookieBannerAnimation();
+        }
+        function closeCookieBannerAnimation() {
+            const banner = document.getElementById('gares-cookie-banner');
+            if (banner) {
+                banner.classList.add('translate-y-4', 'opacity-0');
+                banner.classList.remove('translate-y-0', 'opacity-100');
+                setTimeout(() => banner.classList.add('hidden'), 300);
+            }
+        }
+        document.addEventListener('DOMContentLoaded', initCookieBanner);
+    </script>
 
     @stack('scripts')
 </body>

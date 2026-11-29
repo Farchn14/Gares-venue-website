@@ -573,10 +573,17 @@ class PetugasController extends Controller
         $slots = [];
         $readyCount = 0;
 
+        $now = Carbon::now();
+        $isToday = $carbonDate->isToday();
+        $isPastDate = $carbonDate->isPast() && !$isToday;
+
         for ($hour = $bukaHour; $hour < $tutupHour; $hour++) {
             $jamMulai = sprintf('%02d:00', $hour);
             $jamSelesai = sprintf('%02d:00', $hour + 1);
             $slotStr = "{$jamMulai} - {$jamSelesai}";
+
+            $slotStartTime = $carbonDate->copy()->setTime($hour, 0, 0);
+            $isTerlewat = $isPastDate || ($isToday && $slotStartTime->lessThanOrEqualTo($now));
 
             // Cek apakah slot ini beririsan dengan booking aktif
             $matchingBooking = $activeBookings->first(function ($b) use ($jamMulai, $jamSelesai) {
@@ -594,14 +601,30 @@ class PetugasController extends Controller
                     'jam_selesai' => $jamSelesai,
                     'time_str' => $slotStr,
                     'is_booked' => true,
+                    'is_terlewat' => $isTerlewat,
                     'booking_id' => $matchingBooking->id,
                     'renter_name' => $namaShort,
                     'full_name' => $matchingBooking->nama_pemesan,
                     'status_label' => "Booked • {$namaShort}",
                     'harga' => $matchingBooking->total_harga,
                 ];
+            } elseif ($isTerlewat) {
+                // Sesi Terlewat (Waktu sudah lewat, tidak bisa dibooking & tidak dihitung ready)
+                $slots[] = [
+                    'duration' => '60 Menit',
+                    'jam_mulai' => $jamMulai,
+                    'jam_selesai' => $jamSelesai,
+                    'time_str' => $slotStr,
+                    'is_booked' => false,
+                    'is_terlewat' => true,
+                    'booking_id' => null,
+                    'renter_name' => null,
+                    'full_name' => null,
+                    'status_label' => 'Terlewat',
+                    'harga' => $court->hitungTarif($carbonDate, $jamMulai) ?? 80000,
+                ];
             } else {
-                // Sesi Siap / Kosong (Ready)
+                // Sesi Siap / Kosong (Ready) & Belum Terlewat
                 $readyCount++;
                 $harga = $court->hitungTarif($carbonDate, $jamMulai) ?? 80000;
                 $slots[] = [
@@ -610,6 +633,7 @@ class PetugasController extends Controller
                     'jam_selesai' => $jamSelesai,
                     'time_str' => $slotStr,
                     'is_booked' => false,
+                    'is_terlewat' => false,
                     'booking_id' => null,
                     'renter_name' => null,
                     'full_name' => null,
@@ -624,7 +648,12 @@ class PetugasController extends Controller
             'nama_court' => $court->nama_court,
             'gor_kode' => $court->gor_kode,
             'nama_gor' => $court->nama_gor,
-            'sport_specs' => ($court->jenisLapangan->nama ?? 'Olahraga') . ' • ' . $court->tipe_area . ' • ' . ($court->jenis_lantai ?? 'Akrilik & Pasir Silika'),
+            'foto_court' => $court->foto_court ?: ($court->foto_thumbnail ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80'),
+            'daftar_foto_court' => $court->daftar_foto_court,
+            'jenis_nama' => $court->jenisLapangan->nama ?? 'Olahraga',
+            'tipe_area' => $court->tipe_area,
+            'jenis_lantai' => $court->jenis_lantai ?? 'Karpet Vinyl',
+            'sport_specs' => ($court->jenisLapangan->nama ?? 'Olahraga') . ' • ' . $court->tipe_area . ' • ' . ($court->jenis_lantai ?? 'Karpet Vinyl'),
             'ready_count' => $readyCount,
             'is_penuh' => ($readyCount === 0),
             'slots' => $slots,

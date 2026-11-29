@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PenyewaController;
 use App\Http\Controllers\PetugasController;
@@ -101,26 +102,25 @@ Route::prefix('petugas')->name('petugas.')->middleware(['auth', 'role:petugas'])
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/', fn() => redirect()->route('admin.lapangan'))->name('dashboard');
 
-    Route::get('/lapangan', function () {
-        $lapanganList = Lapangan::with(['jenisLapangan', 'tarif'])->paginate(10);
-        return view('admin.lapangan', compact('lapanganList'));
-    })->name('lapangan');
+    // 1. Lapangan & Tarif (Katalog GOR & Form 3-Bagian)
+    Route::get('/lapangan', [AdminController::class, 'lapangan'])->name('lapangan');
+    Route::get('/lapangan/tambah', [AdminController::class, 'createLapangan'])->name('lapangan.create');
+    Route::post('/lapangan', [AdminController::class, 'storeLapangan'])->name('lapangan.store');
+    Route::get('/lapangan/{gor_kode}/edit', [AdminController::class, 'editLapangan'])->name('lapangan.edit');
+    Route::put('/lapangan/{gor_kode}', [AdminController::class, 'updateLapangan'])->name('lapangan.update');
+    Route::delete('/lapangan/{gor_kode}', [AdminController::class, 'destroyLapangan'])->name('lapangan.destroy');
 
-    Route::get('/pengguna', function () {
-        $users = User::latest()->paginate(15);
-        return view('admin.pengguna', compact('users'));
-    })->name('pengguna');
+    // 2. Pengguna (Split Petugas per GOR, Penyewa, Admin)
+    Route::get('/pengguna', [AdminController::class, 'pengguna'])->name('pengguna');
+    Route::post('/pengguna', [AdminController::class, 'storePengguna'])->name('pengguna.store');
+    Route::put('/pengguna/{user}', [AdminController::class, 'updatePengguna'])->name('pengguna.update');
+    Route::delete('/pengguna/{user}', [AdminController::class, 'destroyPengguna'])->name('pengguna.destroy');
 
-    Route::get('/rekap', function () {
-        $totalPendapatan = Booking::where('status_bayar', Booking::STATUS_BAYAR_LUNAS)->sum('total_harga');
-        $totalBooking = Booking::count();
-        $recentBookings = Booking::with(['lapangan', 'user'])->latest()->take(10)->get();
-        return view('admin.rekap', compact('totalPendapatan', 'totalBooking', 'recentBookings'));
-    })->name('rekap');
+    // 3. Rekap Pendapatan & Ekspor PDF / Excel
+    Route::get('/rekap', [AdminController::class, 'rekap'])->name('rekap');
+    Route::get('/rekap/ekspor/pdf', [AdminController::class, 'eksporPdf'])->name('rekap.ekspor_pdf');
+    Route::get('/rekap/ekspor/excel', [AdminController::class, 'eksporExcel'])->name('rekap.ekspor_excel');
 
-    Route::get('/audit', function () {
-        // Query audit_log WAJIB menggunakan LIMIT / pagination sesuai AGENTS.md
-        $logs = AuditLog::with('user')->latest('id')->paginate(20);
-        return view('admin.audit', compact('logs'));
-    })->name('audit');
+    // 4. Audit Log (LIMIT / Pagination Wajib)
+    Route::get('/audit', [AdminController::class, 'audit'])->name('audit');
 });

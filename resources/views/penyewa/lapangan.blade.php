@@ -3,24 +3,7 @@
 @section('title', 'Katalog Lapangan Olahraga — Garés')
 
 @section('content')
-<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-
-    <!-- Search Input Bar (Sesuai Wireframe Lapangan.png) -->
-    <div class="max-w-2xl mx-auto">
-        <form action="{{ route('lapangan.index') }}" method="GET" class="relative">
-            @if(request('kategori')) <input type="hidden" name="kategori" value="{{ request('kategori') }}"> @endif
-            @if(request('kota')) <input type="hidden" name="kota" value="{{ request('kota') }}"> @endif
-            @if(request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
-            @if(request('harga_min')) <input type="hidden" name="harga_min" value="{{ request('harga_min') }}"> @endif
-            @if(request('harga_max')) <input type="hidden" name="harga_max" value="{{ request('harga_max') }}"> @endif
-
-            <input type="text" name="cari" value="{{ request('cari') }}" placeholder="Cari nama GOR atau lapangan..."
-                   class="w-full pl-5 pr-14 py-3.5 rounded-full border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100 focus:outline-none shadow-sm transition-all">
-            <button type="submit" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#2C99D6] hover:bg-[#2284bc] text-white flex items-center justify-center shadow transition-all">
-                <i class="ri-search-2-line text-lg"></i>
-            </button>
-        </form>
-    </div>
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
 
     <!-- Filter Bar Bersih Container -->
     <div class="relative bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3 sm:p-4">

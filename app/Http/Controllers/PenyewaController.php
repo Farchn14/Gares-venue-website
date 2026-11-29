@@ -263,7 +263,8 @@ class PenyewaController extends Controller
                 'tipe_area' => $court->tipe_area,
                 'jenis_lantai' => $court->jenis_lantai ?? 'Standar',
                 'luas_court' => $court->luas_court ?? '18m x 36m',
-                'foto_court' => $court->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80',
+                'foto_court' => $court->foto_court ?: ($court->foto_thumbnail ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80'),
+                'daftar_foto_court' => $court->daftar_foto_court,
                 'status' => $court->status,
                 'is_maintenance' => ($court->status === Lapangan::STATUS_MAINTENANCE),
                 'is_nonaktif' => ($court->status === Lapangan::STATUS_NONAKTIF),
@@ -275,6 +276,8 @@ class PenyewaController extends Controller
                         'jam_mulai' => $s['jam_mulai'],
                         'jam_selesai' => $s['jam_selesai'],
                         'is_booked' => $s['is_booked'],
+                        'is_terlewat' => $s['is_terlewat'] ?? false,
+                        'is_available' => $s['is_available'] ?? true,
                         'is_malam' => $s['is_malam'],
                         'harga' => $s['harga'],
                         'harga_formatted' => number_format($s['harga'], 0, ',', '.'),
@@ -906,6 +909,10 @@ class PenyewaController extends Controller
         $slots = [];
         $tersediaCount = 0;
 
+        $now = Carbon::now();
+        $isToday = $carbonDate->isToday();
+        $isPastDate = $carbonDate->isPast() && !$isToday;
+
         for ($hour = $bukaHour; $hour < $tutupHour; $hour++) {
             $startStr = sprintf('%02d:00', $hour);
             $endStr = sprintf('%02d:00', $hour + 1);
@@ -913,9 +920,16 @@ class PenyewaController extends Controller
             $isBooked = $this->isSlotBooked($court->id, $carbonDate->toDateString(), $startStr, $endStr);
             $isMalam = ($hour >= $lampuHour);
 
+            // Sesi terlewat jika tanggal di masa lalu atau jam mulai sudah terlewati pada hari ini
+            $slotStartTime = $carbonDate->copy()->setTime($hour, 0, 0);
+            $isTerlewat = $isPastDate || ($isToday && $slotStartTime->lessThanOrEqualTo($now));
+
             $harga = $court->hitungTarif($carbonDate, $startStr) ?? 80000;
 
-            if (!$isBooked) {
+            // Tersedia HANYA jika belum dibooking, belum terlewat, dan court aktif
+            $isAvailable = (!$isBooked && !$isTerlewat && $court->status === Lapangan::STATUS_AKTIF);
+
+            if ($isAvailable) {
                 $tersediaCount++;
             }
 
@@ -924,6 +938,8 @@ class PenyewaController extends Controller
                 'jam_selesai' => $endStr,
                 'slot_str' => "{$startStr} - {$endStr}",
                 'is_booked' => $isBooked,
+                'is_terlewat' => $isTerlewat,
+                'is_available' => $isAvailable,
                 'is_malam' => $isMalam,
                 'harga' => $harga,
             ];

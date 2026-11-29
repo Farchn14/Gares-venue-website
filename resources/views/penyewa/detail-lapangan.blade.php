@@ -3,6 +3,29 @@
 @section('title', $lapangan->nama_gor . ' — ' . $lapangan->nama_court)
 
 @section('content')
+@php
+    $gorPhotos = $lapangan->daftar_foto_gor;
+    $defaultFallbacks = [
+        'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=1200&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1526676037777-05a232554f77?w=800&auto=format&fit=crop&q=80',
+    ];
+    if (empty($gorPhotos)) {
+        $gorPhotos = $defaultFallbacks;
+    } elseif (count($gorPhotos) < 3) {
+        foreach ($defaultFallbacks as $df) {
+            if (!in_array($df, $gorPhotos)) {
+                $gorPhotos[] = $df;
+            }
+            if (count($gorPhotos) >= 3) break;
+        }
+    }
+    // Maksimal 5 foto untuk preview GOR
+    $gorPhotos = array_slice($gorPhotos, 0, 5);
+    $totalGorPhotos = count($gorPhotos);
+    $extraGorCount = $totalGorPhotos > 3 ? ($totalGorPhotos - 3) : 0;
+@endphp
+
 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
 
     <!-- Top Breadcrumb / Kembali -->
@@ -13,24 +36,54 @@
         </a>
     </div>
 
-    <!-- Visual Gallery (Hero Image Kiri + 2 Stack Kanan) -->
+    <!-- ========================================================= -->
+    <!-- VISUAL GALLERY (Hero Kiri + 2 Stack Kanan)                -->
+    <!-- Sesuai Aturan: Min 3, Max 5 Foto                          -->
+    <!-- Tepat 3 Foto: TANPA OVERLAY                               -->
+    <!-- > 3 Foto: Overlay +N di thumbnail kanan bawah             -->
+    <!-- Klik sembarang foto membuka Lightbox Modal (image_c925ba)  -->
+    <!-- ========================================================= -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 h-[320px] sm:h-[420px] rounded-3xl overflow-hidden shadow-sm">
-        <!-- Foto Utama Kiri -->
-        <div class="lg:col-span-2 h-full bg-slate-100 overflow-hidden relative">
-            <img src="{{ $lapangan->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=1200&auto=format&fit=crop&q=80' }}"
+        <!-- Foto Utama Kiri (Index 0) -->
+        <div onclick="openLightboxFromGor(0)"
+             class="lg:col-span-2 h-full bg-slate-100 overflow-hidden relative cursor-pointer group">
+            <img src="{{ $gorPhotos[0] }}"
                  alt="{{ $lapangan->nama_court }}"
-                 class="w-full h-full object-cover">
+                 class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
+            <div class="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <span class="px-4 py-2 rounded-full bg-black/60 text-white text-xs font-bold backdrop-blur-xs flex items-center gap-1.5 shadow-lg">
+                    <i class="ri-zoom-in-line"></i> Lihat Galeri
+                </span>
+            </div>
         </div>
 
-        <!-- 2 Foto Kanan -->
+        <!-- 2 Foto Kanan (Index 1 & Index 2) -->
         <div class="hidden lg:grid grid-rows-2 gap-4 h-full">
-            <div class="bg-slate-100 overflow-hidden rounded-2xl relative">
-                <img src="{{ $lapangan->foto_thumbnail ?: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=600&auto=format&fit=crop&q=80' }}"
-                     alt="{{ $lapangan->nama_gor }}" class="w-full h-full object-cover">
+            <!-- Foto Atas (Index 1) -->
+            <div onclick="openLightboxFromGor(1)"
+                 class="bg-slate-100 overflow-hidden rounded-2xl relative cursor-pointer group">
+                <img src="{{ $gorPhotos[1] ?? $gorPhotos[0] }}"
+                     alt="{{ $lapangan->nama_gor }}"
+                     class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
+                <div class="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
             </div>
-            <div class="bg-slate-100 overflow-hidden rounded-2xl relative">
-                <img src="https://images.unsplash.com/photo-1526676037777-05a232554f77?w=600&auto=format&fit=crop&q=80"
-                     alt="Area Venue" class="w-full h-full object-cover">
+
+            <!-- Foto Bawah (Index 2): Dengan Overlay +N HANYA jika > 3 Foto -->
+            <div onclick="openLightboxFromGor(2)"
+                 class="bg-slate-100 overflow-hidden rounded-2xl relative cursor-pointer group">
+                <img src="{{ $gorPhotos[2] ?? $gorPhotos[0] }}"
+                     alt="Area Venue"
+                     class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
+
+                @if($extraGorCount > 0)
+                    <!-- Overlay +N jika foto lebih dari 3 (image_c7dbdb.png) -->
+                    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center transition-all group-hover:bg-slate-900/70">
+                        <span class="text-white text-3xl font-extrabold tracking-wide">+{{ $extraGorCount }}</span>
+                        <span class="text-slate-200 text-xs font-semibold mt-1">Foto Lainnya</span>
+                    </div>
+                @else
+                    <div class="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                @endif
             </div>
         </div>
     </div>
@@ -47,7 +100,7 @@
                 </span>
             </div>
             <p class="text-xs sm:text-sm text-slate-500 mt-1 flex items-center gap-1.5">
-                <span>Rating 4.9</span>
+                <span>Rating {{ number_format($avgRating, 1) }}</span>
                 <span>•</span>
                 <span>{{ $lapangan->kota }}, Indonesia</span>
             </p>
@@ -73,6 +126,19 @@
                     {{ $lapangan->aturan_venue ?: "1. Wajib mengenakan sepatu olahraga khusus lapangan.\n2. Dilarang merokok dan membawa minuman manis ke dalam court.\n3. Waktu bermain terhitung tepat sesuai sesi yang dipesan." }}
                 </p>
             </div>
+
+            <!-- Card Catatan Pengelola GOR (Jika Ada) -->
+            @if(!empty($lapangan->catatan))
+                <div class="bg-amber-50/70 rounded-3xl p-6 border border-amber-200/80 shadow-2xs space-y-2">
+                    <div class="flex items-center gap-2 text-xs font-bold text-amber-800 uppercase tracking-wider">
+                        <i class="ri-information-line text-amber-600 text-base"></i>
+                        <span>Catatan Pengelola GOR</span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-amber-950 leading-relaxed font-medium whitespace-pre-line">
+                        {{ $lapangan->catatan }}
+                    </p>
+                </div>
+            @endif
 
             <!-- Card Fasilitas -->
             <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-3">
@@ -144,7 +210,7 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- SECTION PILIH LAPANGAN & JADWAL                          -->
+    <!-- SECTION PILIH LAPANGAN & JADWAL (image_c848a0 -> c93c61)   -->
     <!-- ========================================================= -->
     <section id="pilih-lapangan-section" class="pt-6 space-y-6">
         <div>
@@ -153,7 +219,6 @@
 
         <!-- ========================================================= -->
         <!-- KOMPONEN PILIH TANGGAL BERSAMA (image_a120f8.png)         -->
-        <!-- Tombol Hari Ini + Head Arrows (< & >) + Date Strip + Kalender -->
         <!-- ========================================================= -->
         <div class="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2.5 sm:gap-4 overflow-x-auto">
             <!-- Tombol "Hari ini" -->
@@ -165,7 +230,7 @@
 
             <!-- Container Deretan Tanggal & Head Arrows -->
             <div class="flex items-center gap-2 overflow-x-auto flex-1 justify-center py-1">
-                <!-- Head Arrow Kiri (Kondisi Awal Sembunyi, Muncul Setelah Digeser) -->
+                <!-- Head Arrow Kiri (Kondisi Awal Sembunyi) -->
                 <button id="date-nav-prev" type="button" onclick="shiftDateWindow('prev')"
                         class="hidden w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs"
                         title="Tanggal Sebelumnya">
@@ -221,81 +286,142 @@
             </div>
         </div>
 
-        <!-- Daftar Court di GOR ini (Accordion / Jadwal Slot) -->
+        <!-- ========================================================= -->
+        <!-- DAFTAR COURT & SLOT PICKER (image_c93c61.jpg)              -->
+        <!-- Kolom Kiri: Foto Court + Arrows + Lihat semua foto        -->
+        <!-- Kolom Kanan: Nama Court >, Sport, 3 Spek Icon, Tombol     -->
+        <!-- Bawah: 60 Menit Grid (Booked, Terlewat, Rp 50.000)        -->
+        <!-- ========================================================= -->
         <form id="booking-form" method="POST" action="{{ route('keranjang.tambah') }}">
             @csrf
             <input type="hidden" id="booking-tanggal" name="tanggal" value="{{ $selectedDate }}">
 
-            <div id="courts-container" class="space-y-4 transition-opacity duration-200">
+            <div id="courts-container" class="space-y-6 transition-opacity duration-200">
                 @foreach($gorCourts as $court)
                     @php
                         $courtData = $courtSlotsData[$court->id] ?? ['slots' => [], 'tersedia_count' => 0];
                         $tersedia = $courtData['tersedia_count'];
                         $isMaintenance = ($court->status === \App\Models\Lapangan::STATUS_MAINTENANCE);
                         $isNonaktif = ($court->status === \App\Models\Lapangan::STATUS_NONAKTIF);
+
+                        $cPhotos = $court->daftar_foto_court;
+                        if (empty($cPhotos)) {
+                            $cPhotos = [$court->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&auto=format&fit=crop&q=80'];
+                        }
                     @endphp
 
-                    <div id="court-card-{{ $court->id }}" class="court-card bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
-                        <!-- Court Header Bar -->
-                        <div class="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div class="flex items-center gap-4">
-                                <!-- Mini Thumb / Thumbnail -->
-                                <div class="w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
-                                    <img src="{{ $court->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80' }}"
-                                         alt="{{ $court->nama_court }}" class="w-full h-full object-cover">
-                                </div>
-                                <div>
-                                    <h3 class="text-base font-bold text-slate-900">{{ $court->nama_court }}</h3>
-                                    <p class="text-xs text-slate-500 mt-0.5">
-                                        {{ $court->jenisLapangan->nama ?? 'Olahraga' }} • {{ $court->tipe_area }} • {{ $court->jenis_lantai ?? 'Standar' }} • {{ $court->luas_court ?? '18m x 36m' }}
-                                    </p>
-                                </div>
-                            </div>
+                    <div id="court-card-{{ $court->id }}" class="court-card bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 sm:p-6 space-y-5">
+                        <!-- Bagian Atas: 2 Kolom (Foto Court Kiri + Spek Kanan) -->
+                        <div class="flex flex-col md:flex-row items-start gap-6">
+                            <!-- Kolom Kiri: Foto Court Card dengan Navigasi Foto + Tombol "Lihat semua foto" -->
+                            <div class="w-full md:w-80 h-44 sm:h-48 rounded-2xl overflow-hidden relative group shrink-0 bg-slate-100 border border-slate-200/80">
+                                <img id="court-img-{{ $court->id }}"
+                                     src="{{ $cPhotos[0] }}"
+                                     alt="{{ $court->nama_court }}"
+                                     class="w-full h-full object-cover transition-transform duration-300">
 
-                            <!-- Pemicu Jadwal -->
-                            <div id="trigger-container-{{ $court->id }}">
-                                @if($isMaintenance)
-                                    <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-bold text-xs cursor-not-allowed">
-                                        Sedang Dalam Perbaikan
+                                @if(count($cPhotos) > 1)
+                                    <!-- Arrow Kiri -->
+                                    <button type="button" onclick="slideCourtPhoto({{ $court->id }}, 'prev')"
+                                            class="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center transition-all opacity-80 group-hover:opacity-100 cursor-pointer shadow-md">
+                                        <i class="ri-arrow-left-s-line font-bold text-base"></i>
                                     </button>
-                                @elseif($isNonaktif || $tersedia === 0)
-                                    <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs cursor-not-allowed">
-                                        Tidak Tersedia
-                                    </button>
-                                @else
-                                    <button type="button" onclick="toggleCourtSlots('court-slots-{{ $court->id }}')"
-                                            class="court-trigger-btn px-5 py-2.5 rounded-xl bg-sky-50 text-[#2C99D6] hover:bg-sky-100 active:scale-95 border border-sky-200 font-bold text-xs transition-all flex items-center gap-2">
-                                        <span id="label-tersedia-{{ $court->id }}">{{ $tersedia }} Jadwal Tersedia</span>
-                                        <i class="ri-arrow-down-s-line text-base transition-transform" id="icon-{{ $court->id }}"></i>
+                                    <!-- Arrow Kanan -->
+                                    <button type="button" onclick="slideCourtPhoto({{ $court->id }}, 'next')"
+                                            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center transition-all opacity-80 group-hover:opacity-100 cursor-pointer shadow-md">
+                                        <i class="ri-arrow-right-s-line font-bold text-base"></i>
                                     </button>
                                 @endif
+
+                                <!-- Badge Overlay: "Lihat semua foto" (Membuka Lightbox Modal image_c925ba) -->
+                                <button type="button" onclick="openLightboxFromCourt({{ $court->id }})"
+                                        class="absolute right-2.5 bottom-2.5 px-3 py-1 rounded-full bg-black/60 hover:bg-black/80 text-white text-[11px] font-bold backdrop-blur-xs flex items-center gap-1 transition-all shadow-md cursor-pointer">
+                                    <i class="ri-image-line text-xs"></i>
+                                    <span>Lihat semua foto</span>
+                                </button>
+                            </div>
+
+                            <!-- Kolom Kanan: Judul, Spek Icon, dan Tombol Toggle Jadwal -->
+                            <div class="flex-1 space-y-3 w-full">
+                                <div>
+                                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900 inline-flex items-center gap-1.5 cursor-pointer" onclick="toggleCourtSlots('court-slots-{{ $court->id }}')">
+                                        <span>{{ $court->nama_court }}</span>
+                                        <i class="ri-arrow-right-s-line text-slate-400"></i>
+                                    </h3>
+                                    <p class="text-xs text-slate-500 font-medium mt-0.5">
+                                        {{ $court->jenisLapangan->nama ?? 'Olahraga' }}
+                                    </p>
+                                </div>
+
+                                <!-- 3 Spek Icon sesuai image_c93c61.jpg -->
+                                <div class="flex flex-col gap-1.5 text-xs text-slate-600 font-medium">
+                                    <div class="flex items-center gap-2">
+                                        <i class="ri-ping-pong-line text-slate-400 text-sm w-4"></i>
+                                        <span>{{ $court->jenisLapangan->nama ?? 'Olahraga' }}</span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <i class="ri-community-line text-slate-400 text-sm w-4"></i>
+                                        <span>{{ $court->tipe_area }}</span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <i class="ri-layout-grid-line text-slate-400 text-sm w-4"></i>
+                                        <span>{{ $court->jenis_lantai ?? 'Karpet Vinyl' }}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Tombol Toggle Jadwal Tersedia (Warna Merah Scarlet #EB2F33 sesuai image_c93c61) -->
+                                <div id="trigger-container-{{ $court->id }}" class="pt-1">
+                                    @if($isMaintenance)
+                                        <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-bold text-xs cursor-not-allowed">
+                                            Sedang Dalam Perbaikan
+                                        </button>
+                                    @elseif($isNonaktif || $tersedia === 0)
+                                        <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs cursor-not-allowed">
+                                            Tidak Tersedia
+                                        </button>
+                                    @else
+                                        <button type="button" onclick="toggleCourtSlots('court-slots-{{ $court->id }}')"
+                                                class="court-trigger-btn px-5 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-[#d6262a] active:scale-95 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-sm cursor-pointer">
+                                            <span id="label-tersedia-{{ $court->id }}">{{ $tersedia }} Jadwal Tersedia</span>
+                                            <i class="ri-arrow-down-s-line text-base transition-transform" id="icon-{{ $court->id }}"></i>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Slot Grid (Muncul Saat Pemicu Diklik) -->
-                        <div id="court-slots-{{ $court->id }}" class="court-slots-panel p-5 sm:p-6 pt-0 border-t border-slate-100 {{ (!$isMaintenance && !$isNonaktif && $tersedia > 0) ? 'hidden' : 'hidden' }}">
+                        <!-- Bagian Bawah: Grid Slot Sesi 60 Menit (image_c93c61.jpg & image_c9a921.png) -->
+                        <div id="court-slots-{{ $court->id }}" class="court-slots-panel pt-4 border-t border-slate-100 hidden">
                             <p class="text-xs font-semibold text-slate-400 mb-3">Pilih satu atau beberapa sesi jam untuk dipesan:</p>
                             <div class="slots-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                                 @foreach($courtData['slots'] as $slot)
                                     @if($slot['is_booked'])
-                                        <!-- Slot Terisi -->
-                                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
-                                            <p class="text-xs font-semibold">{{ $slot['slot_str'] }}</p>
-                                            <p class="text-[11px] font-bold mt-1 text-slate-400">Terisi</p>
+                                        <!-- Slot Terisi / Booked -->
+                                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
+                                            <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
+                                            <p class="text-xs font-bold text-slate-500 my-0.5">{{ $slot['slot_str'] }}</p>
+                                            <p class="text-xs font-bold mt-1 text-slate-400">Booked</p>
+                                        </div>
+                                    @elseif(!empty($slot['is_terlewat']))
+                                        <!-- Slot Terlewat (Waktu sudah berlalu pada hari ini) -->
+                                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/60 text-center text-slate-300 cursor-not-allowed select-none">
+                                            <p class="text-[10px] text-slate-300 font-medium">60 Menit</p>
+                                            <p class="text-xs font-semibold text-slate-400 my-0.5">{{ $slot['slot_str'] }}</p>
+                                            <p class="text-xs font-bold mt-1 text-slate-400">Terlewat</p>
                                         </div>
                                     @else
-                                        <!-- Slot Tersedia -->
-                                        <label class="slot-checkbox-label p-3 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-sm">
+                                        <!-- Slot Tersedia (Rp 50.000 / Selected State sesuai image_c9a921.png) -->
+                                        <label class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
                                             <input type="checkbox" name="slots[]" value="{{ $slot['slot_str'] }}"
                                                    data-court-id="{{ $court->id }}"
                                                    data-harga="{{ $slot['harga'] }}"
                                                    data-slot="{{ $slot['slot_str'] }}"
                                                    onchange="handleSlotSelection(this, {{ $court->id }})"
                                                    class="sr-only">
-                                            <p class="text-xs font-bold text-slate-800 slot-time">{{ $slot['slot_str'] }}</p>
-                                            <p class="text-[11px] font-extrabold text-[#2C99D6] mt-1">
+                                            <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
+                                            <p class="text-xs font-bold text-slate-800 slot-time my-0.5">{{ $slot['slot_str'] }}</p>
+                                            <p class="text-xs font-extrabold text-[#2C99D6] mt-1 slot-price">
                                                 Rp {{ number_format($slot['harga'], 0, ',', '.') }}
-                                                <span class="text-[10px] font-normal text-slate-400 block">{{ $slot['is_malam'] ? 'Lampu' : 'Siang' }}</span>
                                             </p>
                                         </label>
                                     @endif
@@ -310,18 +436,26 @@
         </form>
     </section>
 
-    <!-- Tombol Aksi Dinamis (Muncul Setelah Ada Slot Dipilih) -->
+    <!-- ========================================================= -->
+    <!-- TOMBOL AKSI DINAMIS DENGAN TOMBOL BATAL (image_c9a921.png) -->
+    <!-- ========================================================= -->
     <div id="dynamic-action-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-2xl px-4">
-        <div class="bg-slate-900/90 text-white backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 flex items-center justify-between gap-4 animate-fade-in">
+        <div class="bg-slate-900/90 text-white backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 flex flex-wrap items-center justify-between gap-4 animate-fade-in">
             <div>
                 <p class="text-xs text-sky-200 font-semibold"><span id="selected-count">0</span> Sesi Terpilih</p>
                 <p class="text-lg font-extrabold text-white" id="selected-total">Rp 0</p>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="submitToCart()" class="px-4 sm:px-5 py-2.5 rounded-xl border border-white/30 hover:bg-white/10 text-white font-bold text-xs transition-colors">
+                <!-- Tombol Batal Sesuai Instruksi (Membatalkan seluruh pilihan slot seketika) -->
+                <button type="button" onclick="cancelAllSelectedSlots()"
+                        class="px-4 py-2.5 rounded-xl border border-red-300/40 bg-red-500/20 hover:bg-red-500/30 text-white font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer">
+                    <i class="ri-close-circle-line text-sm text-red-300"></i>
+                    <span>Batal</span>
+                </button>
+                <button type="button" onclick="submitToCart()" class="px-4 sm:px-5 py-2.5 rounded-xl border border-white/30 hover:bg-white/10 text-white font-bold text-xs transition-colors cursor-pointer">
                     + Keranjang
                 </button>
-                <button type="button" onclick="submitToDirectPay()" class="px-5 sm:px-6 py-2.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] active:scale-95 text-white font-bold text-xs tracking-wide shadow-md shadow-sky-600 transition-all">
+                <button type="button" onclick="submitToDirectPay()" class="px-5 sm:px-6 py-2.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] active:scale-95 text-white font-bold text-xs tracking-wide shadow-md shadow-sky-600 transition-all cursor-pointer">
                     Bayar Sekarang
                 </button>
             </div>
@@ -329,15 +463,13 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- SECTION ULASAN PELANGGAN (Rating Bintang Otomatis,        -->
-    <!-- Navigasi Kanan/Kiri, Tombol "Lihat Semua Ulasan")        -->
+    <!-- SECTION ULASAN PELANGGAN                                  -->
     <!-- ========================================================= -->
     <section class="pt-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <div class="flex items-center gap-3">
                     <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Ulasan Pelanggan</h2>
-                    <!-- Tombol Semi-Transparan Sky Blue "Lihat semua ulasan" dengan Ikon Panah Kanan Inline -->
                     <a href="{{ route('lapangan.ulasan', $lapangan) }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-[#2C99D6] hover:text-[#2284bc] bg-sky-50/80 hover:bg-sky-100 px-3 py-1 rounded-full transition-all">
                         <span>Lihat semua ulasan</span>
                         <i class="ri-arrow-right-line text-xs"></i>
@@ -362,7 +494,7 @@
                 </div>
             </div>
 
-            <!-- Navigasi Panah Kiri / Kanan Carousel (Panah Kiri Awalnya Tersembunyi Sesuai Aturan) -->
+            <!-- Navigasi Panah Kiri / Kanan Carousel -->
             <div class="flex items-center gap-2 shrink-0">
                 <button id="ulasan-prev-btn" type="button" onclick="scrollUlasan('prev')" class="hidden w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shadow-xs transition-all" title="Ulasan Sebelumnya">
                     <i class="ri-arrow-left-s-line text-lg font-bold"></i>
@@ -373,7 +505,7 @@
             </div>
         </div>
 
-        <!-- Carousel Ulasan 3 Kartu (Scroll Smooth & Responsif) -->
+        <!-- Carousel Ulasan -->
         <div id="ulasan-carousel" class="flex gap-4 overflow-x-auto scroll-smooth scrollbar-none pb-2 pt-1 -mx-1 px-1">
             @forelse($ulasanList as $ul)
                 @php
@@ -408,7 +540,6 @@
                     </p>
                 </div>
             @empty
-                <!-- Fallback Contoh Ulasan Realistis -->
                 <div class="ulasan-card w-72 sm:w-80 shrink-0 bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-3">
                     <div>
                         <div class="flex items-center justify-between gap-2">
@@ -426,7 +557,6 @@
                         "Lapangan bersih, pencahayaan malam terang, dan petugas venue sangat ramah membantu."
                     </p>
                 </div>
-
                 <div class="ulasan-card w-72 sm:w-80 shrink-0 bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-3">
                     <div>
                         <div class="flex items-center justify-between gap-2">
@@ -444,51 +574,176 @@
                         "Check-in pakai E-Ticket cepat sekali, fasilitas ruang bilas nyaman."
                     </p>
                 </div>
-
-                <div class="ulasan-card w-72 sm:w-80 shrink-0 bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-3">
-                    <div>
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-slate-900">Bima Sakti</span>
-                            <span class="px-2 py-0.5 rounded-full bg-sky-50 text-[#2C99D6] font-semibold text-[10px]">{{ $lapangan->nama_court }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 mt-1.5">
-                            <div class="flex items-center gap-0.5 text-xs text-amber-400">
-                                <i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i>
-                            </div>
-                            <span class="text-xs font-bold text-slate-700">5.0</span>
-                        </div>
-                    </div>
-                    <p class="text-xs text-slate-600 leading-relaxed font-normal italic">
-                        "Permukaan court terawat baik, parkir luas untuk mobil maupun motor."
-                    </p>
-                </div>
-
-                <div class="ulasan-card w-72 sm:w-80 shrink-0 bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-3">
-                    <div>
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-slate-900">Rizki Ramadhan</span>
-                            <span class="px-2 py-0.5 rounded-full bg-sky-50 text-[#2C99D6] font-semibold text-[10px]">{{ $lapangan->nama_court }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 mt-1.5">
-                            <div class="flex items-center gap-0.5 text-xs text-amber-400">
-                                <i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i>
-                            </div>
-                            <span class="text-xs font-bold text-slate-700">5.0</span>
-                        </div>
-                    </div>
-                    <p class="text-xs text-slate-600 leading-relaxed font-normal italic">
-                        "Pemesanan online sangat praktis dan konfirmasi cepat."
-                    </p>
-                </div>
             @endforelse
         </div>
     </section>
 
 </div>
 
+<!-- ========================================================= -->
+<!-- FULLSCREEN LIGHTBOX MODAL (image_c925ba.jpg)              -->
+<!-- Backdrop gelap, tombol close (X), counter 1 / N,          -->
+<!-- Panah navigasi kiri / kanan, strip thumbnail di bawah     -->
+<!-- ========================================================= -->
+<div id="lightbox-modal" class="hidden fixed inset-0 z-[100] bg-black/95 flex flex-col justify-between p-4 sm:p-6 select-none" onclick="handleLightboxBackdropClick(event)">
+    <!-- Top Bar: Tombol Close (X) di kiri + Counter di kanan -->
+    <div class="flex items-center justify-between text-white z-10 w-full max-w-7xl mx-auto">
+        <button type="button" onclick="closeLightbox()"
+                class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Tutup (Esc)">
+            <i class="ri-close-line text-2xl"></i>
+        </button>
+
+        <span id="lightbox-counter" class="text-xs sm:text-sm font-mono font-bold tracking-wider text-slate-300">
+            1 / 1
+        </span>
+    </div>
+
+    <!-- Center Stage: Prev Button + Main Image + Next Button -->
+    <div class="relative flex-1 flex items-center justify-center max-w-7xl w-full mx-auto my-2 overflow-hidden">
+        <!-- Tombol Prev (<) -->
+        <button type="button" onclick="slideLightbox('prev')"
+                class="absolute left-2 sm:left-4 z-20 w-12 h-12 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center transition-all cursor-pointer shadow-lg backdrop-blur-xs">
+            <i class="ri-arrow-left-s-line text-2xl font-bold"></i>
+        </button>
+
+        <!-- Gambar Utama -->
+        <img id="lightbox-main-img" src="" alt="Preview Foto Lapangan"
+             class="max-h-[75vh] max-w-full object-contain rounded-xl shadow-2xl transition-all duration-200">
+
+        <!-- Tombol Next (>) -->
+        <button type="button" onclick="slideLightbox('next')"
+                class="absolute right-2 sm:right-4 z-20 w-12 h-12 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center transition-all cursor-pointer shadow-lg backdrop-blur-xs">
+            <i class="ri-arrow-right-s-line text-2xl font-bold"></i>
+        </button>
+    </div>
+
+    <!-- Bottom Thumbnail Strip -->
+    <div id="lightbox-thumbnails-container" class="flex items-center justify-center gap-2 overflow-x-auto py-2 z-10 max-w-full">
+        <!-- Render dinamis via JS -->
+    </div>
+</div>
+
 <script>
     let abortController = null;
     let currentTimeFilter = 'all';
+
+    // Data Galeri GOR & Court untuk Modal Lightbox
+    const GOR_PHOTOS = @json($gorPhotos);
+    const COURTS_PHOTOS_MAP = {
+        @foreach($gorCourts as $c)
+            {{ $c->id }}: @json(!empty($c->daftar_foto_court) ? $c->daftar_foto_court : [$c->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&auto=format&fit=crop&q=80']),
+        @endforeach
+    };
+
+    // State Lightbox Modal
+    let activeLightboxPhotos = [];
+    let activeLightboxIndex = 0;
+
+    function openLightboxFromGor(index = 0) {
+        activeLightboxPhotos = GOR_PHOTOS;
+        activeLightboxIndex = Math.min(Math.max(0, index), activeLightboxPhotos.length - 1);
+        renderLightbox();
+        document.getElementById('lightbox-modal').classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+    }
+
+    function openLightboxFromCourt(courtId, index = 0) {
+        const photos = COURTS_PHOTOS_MAP[courtId] || GOR_PHOTOS;
+        activeLightboxPhotos = photos;
+        activeLightboxIndex = Math.min(Math.max(0, index), activeLightboxPhotos.length - 1);
+        renderLightbox();
+        document.getElementById('lightbox-modal').classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+    }
+
+    function closeLightbox() {
+        document.getElementById('lightbox-modal').classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
+    }
+
+    function slideLightbox(direction) {
+        if (!activeLightboxPhotos.length) return;
+        if (direction === 'next') {
+            activeLightboxIndex = (activeLightboxIndex + 1) % activeLightboxPhotos.length;
+        } else {
+            activeLightboxIndex = (activeLightboxIndex - 1 + activeLightboxPhotos.length) % activeLightboxPhotos.length;
+        }
+        renderLightbox();
+    }
+
+    function selectLightboxIndex(index) {
+        activeLightboxIndex = index;
+        renderLightbox();
+    }
+
+    function renderLightbox() {
+        if (!activeLightboxPhotos.length) return;
+        const mainImg = document.getElementById('lightbox-main-img');
+        const counter = document.getElementById('lightbox-counter');
+        const thumbsContainer = document.getElementById('lightbox-thumbnails-container');
+
+        mainImg.src = activeLightboxPhotos[activeLightboxIndex];
+        counter.innerText = `${activeLightboxIndex + 1} / ${activeLightboxPhotos.length}`;
+
+        // Render thumbnails di bawah
+        let thumbsHtml = '';
+        activeLightboxPhotos.forEach((src, idx) => {
+            const isActive = idx === activeLightboxIndex;
+            thumbsHtml += `
+                <button type="button" onclick="selectLightboxIndex(${idx})"
+                        class="w-14 h-10 sm:w-16 sm:h-12 rounded-lg overflow-hidden shrink-0 transition-all cursor-pointer ${isActive ? 'border-2 border-[#2C99D6] ring-2 ring-sky-400 scale-105' : 'opacity-50 hover:opacity-100 border border-white/20'}">
+                    <img src="${src}" class="w-full h-full object-cover">
+                </button>
+            `;
+        });
+        thumbsContainer.innerHTML = thumbsHtml;
+    }
+
+    function handleLightboxBackdropClick(e) {
+        if (e.target.id === 'lightbox-modal') {
+            closeLightbox();
+        }
+    }
+
+    // Keyboard navigation untuk Lightbox
+    window.addEventListener('keydown', function(e) {
+        const modal = document.getElementById('lightbox-modal');
+        if (!modal || modal.classList.contains('hidden')) return;
+
+        if (e.key === 'Escape') {
+            closeLightbox();
+        } else if (e.key === 'ArrowRight') {
+            slideLightbox('next');
+        } else if (e.key === 'ArrowLeft') {
+            slideLightbox('prev');
+        }
+    });
+
+    // -------------------------------------------------------------
+    // Navigasi Mini Slide Foto Pada Kartu Court
+    // -------------------------------------------------------------
+    const courtPhotoIndices = {};
+
+    function slideCourtPhoto(courtId, direction) {
+        const photos = COURTS_PHOTOS_MAP[courtId];
+        if (!photos || photos.length <= 1) return;
+
+        if (courtPhotoIndices[courtId] === undefined) {
+            courtPhotoIndices[courtId] = 0;
+        }
+
+        if (direction === 'next') {
+            courtPhotoIndices[courtId] = (courtPhotoIndices[courtId] + 1) % photos.length;
+        } else {
+            courtPhotoIndices[courtId] = (courtPhotoIndices[courtId] - 1 + photos.length) % photos.length;
+        }
+
+        const imgEl = document.getElementById('court-img-' + courtId);
+        if (imgEl) {
+            imgEl.src = photos[courtPhotoIndices[courtId]];
+        }
+    }
 
     function toggleCourtSlots(elementId) {
         const el = document.getElementById(elementId);
@@ -573,7 +828,6 @@
         const nextBtn = document.getElementById('date-nav-next');
         if (!container) return;
 
-        // Kontrol Head Arrow Kiri: HANYA tampil jika sudah digeser ke depan/belakang (bukan window awal 0)
         if (currentOffsetWeeks !== 0) {
             prevBtn.classList.remove('hidden');
         } else {
@@ -583,7 +837,6 @@
         let html = '';
         const tempDate = new Date(windowStartDate);
 
-        // Tampilkan 7 hari di strip
         for (let i = 0; i < 7; i++) {
             const dateStr = formatYMD(tempDate);
             const isSunday = tempDate.getDay() === 0;
@@ -617,7 +870,6 @@
         container.innerHTML = html;
     }
 
-    // Tombol "Hari ini": otomatis pilih tanggal hari ini & geser window agar tampil
     function clickHariIni() {
         const todayStr = formatYMD(todayObj);
         currentSelectedDate = todayStr;
@@ -628,7 +880,6 @@
         selectDateAsync(todayStr);
     }
 
-    // Geser window tanggal via Head Arrows (< atau >)
     function shiftDateWindow(direction) {
         if (direction === 'next') {
             currentOffsetWeeks++;
@@ -642,7 +893,6 @@
         renderDateStripWindow();
     }
 
-    // Handler saat user memilih tanggal bebas via Calendar Picker
     function onCalendarPickerChange(pickedDateStr) {
         if (!pickedDateStr) return;
         currentSelectedDate = pickedDateStr;
@@ -650,7 +900,6 @@
         const pickedDateObj = new Date(pickedDateStr + 'T00:00:00');
         const diffDays = Math.floor((pickedDateObj - todayObj) / 86400000);
 
-        // Hitung offset agar tanggal terpilih langsung masuk ke dalam tampilan strip
         currentOffsetWeeks = Math.floor(diffDays / 7);
         windowStartDate = new Date(todayObj);
         windowStartDate.setDate(windowStartDate.getDate() + (currentOffsetWeeks * 7));
@@ -660,26 +909,23 @@
     }
 
     // -------------------------------------------------------------
-    // Pemilihan Tanggal Asinkron (AJAX / Fetch Tanpa Reload Halaman)
+    // Pemilihan Tanggal Asinkron (AJAX / Fetch)
     // -------------------------------------------------------------
     async function selectDateAsync(dateString, triggerBtn) {
         if (!dateString) return;
         currentSelectedDate = dateString;
 
-        // Batalan request yang sedang berjalan (Cegah Race Condition)
         if (abortController) {
             abortController.abort();
         }
         abortController = new AbortController();
 
-        // 1. Update Input Form Hidden & Datepicker
         const hiddenTanggal = document.getElementById('booking-tanggal');
         if (hiddenTanggal) hiddenTanggal.value = dateString;
 
         const calPicker = document.getElementById('calendar-picker');
         if (calPicker) calPicker.value = dateString;
 
-        // 2. Update Tombol Date Strip Visual Active State
         const allDateBtns = document.querySelectorAll('.week-day-btn');
         allDateBtns.forEach(btn => {
             btn.classList.remove('border-2', 'border-[#2C99D6]', 'bg-sky-50/70', 'text-[#2C99D6]', 'font-bold', 'shadow-2xs');
@@ -692,27 +938,18 @@
             targetBtn.classList.add('border-2', 'border-[#2C99D6]', 'bg-sky-50/70', 'text-[#2C99D6]', 'font-bold', 'shadow-2xs');
         }
 
-        // 3. Update URL browser secara halus tanpa reload
         try {
             const currentUrl = new URL(window.location.href);
             currentUrl.searchParams.set('tanggal', dateString);
             window.history.pushState({ tanggal: dateString }, '', currentUrl.toString());
-        } catch (e) {
-            // fallback
-        }
+        } catch (e) {}
 
-        // 4. Loading State pada Courts Container
         const container = document.getElementById('courts-container');
         if (container) {
             container.classList.add('opacity-40', 'pointer-events-none');
         }
 
-        // 5. Reset Pilihan Slot & Sembunyikan Action Bar
-        const actionBar = document.getElementById('dynamic-action-bar');
-        if (actionBar) actionBar.classList.add('hidden');
-        if (typeof window.showFloatingNavbar === 'function') {
-            window.showFloatingNavbar();
-        }
+        cancelAllSelectedSlots();
 
         try {
             const response = await fetch(`{{ route('lapangan.slots.json', $lapangan) }}?tanggal=${encodeURIComponent(dateString)}`, {
@@ -730,9 +967,7 @@
                 renderCourtSlots(data.courts);
             }
         } catch (err) {
-            if (err.name === 'AbortError') {
-                return; // Diabaikan karena dibatalkan oleh request baru
-            }
+            if (err.name === 'AbortError') return;
             console.error('Error fetching court slots:', err);
         } finally {
             if (container) {
@@ -746,7 +981,11 @@
             const triggerContainer = document.getElementById('trigger-container-' + court.id);
             const slotsPanel = document.getElementById('court-slots-' + court.id);
 
-            // Update Trigger Container
+            // Update photos map if court has photos
+            if (court.daftar_foto_court && court.daftar_foto_court.length) {
+                COURTS_PHOTOS_MAP[court.id] = court.daftar_foto_court;
+            }
+
             if (triggerContainer) {
                 if (court.is_maintenance) {
                     triggerContainer.innerHTML = `
@@ -764,7 +1003,7 @@
                     const isPanelOpen = slotsPanel && !slotsPanel.classList.contains('hidden');
                     triggerContainer.innerHTML = `
                         <button type="button" onclick="toggleCourtSlots('court-slots-${court.id}')"
-                                class="court-trigger-btn px-5 py-2.5 rounded-xl bg-sky-50 text-[#2C99D6] hover:bg-sky-100 active:scale-95 border border-sky-200 font-bold text-xs transition-all flex items-center gap-2">
+                                class="court-trigger-btn px-5 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-[#d6262a] active:scale-95 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-sm cursor-pointer">
                             <span id="label-tersedia-${court.id}">${court.tersedia_count} Jadwal Tersedia</span>
                             <i class="ri-arrow-down-s-line text-base transition-transform ${isPanelOpen ? 'rotate-180' : ''}" id="icon-${court.id}"></i>
                         </button>
@@ -772,7 +1011,6 @@
                 }
             }
 
-            // Update Slot Panel
             if (slotsPanel) {
                 if (court.is_maintenance || court.is_nonaktif || court.tersedia_count === 0) {
                     slotsPanel.classList.add('hidden');
@@ -784,24 +1022,33 @@
                     court.slots.forEach(slot => {
                         if (slot.is_booked) {
                             slotsHtml += `
-                                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
-                                    <p class="text-xs font-semibold">${slot.slot_str}</p>
-                                    <p class="text-[11px] font-bold mt-1 text-slate-400">Terisi</p>
+                                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
+                                    <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
+                                    <p class="text-xs font-bold text-slate-500 my-0.5">${slot.slot_str}</p>
+                                    <p class="text-xs font-bold mt-1 text-slate-400">Booked</p>
+                                </div>
+                            `;
+                        } else if (slot.is_terlewat) {
+                            slotsHtml += `
+                                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/60 text-center text-slate-300 cursor-not-allowed select-none">
+                                    <p class="text-[10px] text-slate-300 font-medium">60 Menit</p>
+                                    <p class="text-xs font-semibold text-slate-400 my-0.5">${slot.slot_str}</p>
+                                    <p class="text-xs font-bold mt-1 text-slate-400">Terlewat</p>
                                 </div>
                             `;
                         } else {
                             slotsHtml += `
-                                <label class="slot-checkbox-label p-3 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs">
+                                <label class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
                                     <input type="checkbox" name="slots[]" value="${slot.slot_str}"
                                            data-court-id="${court.id}"
                                            data-harga="${slot.harga}"
                                            data-slot="${slot.slot_str}"
                                            onchange="handleSlotSelection(this, ${court.id})"
                                            class="sr-only">
-                                    <p class="text-xs font-bold text-slate-800 slot-time">${slot.slot_str}</p>
-                                    <p class="text-[11px] font-extrabold text-[#2C99D6] mt-1">
+                                    <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
+                                    <p class="text-xs font-bold text-slate-800 slot-time my-0.5">${slot.slot_str}</p>
+                                    <p class="text-xs font-extrabold text-[#2C99D6] mt-1 slot-price">
                                         Rp ${slot.harga_formatted}
-                                        <span class="text-[10px] font-normal text-slate-400 block">${slot.is_malam ? 'Lampu' : 'Siang'}</span>
                                     </p>
                                 </label>
                             `;
@@ -812,20 +1059,24 @@
             }
         });
 
-        // Terapkan filter jam jika sedang aktif
         if (currentTimeFilter !== 'all') {
             applyTimeSlotFilter(currentTimeFilter);
         }
     }
 
+    // -------------------------------------------------------------
+    // Pemilihan Slot & State (image_c9a921.png)
+    // -------------------------------------------------------------
     function handleSlotSelection(checkbox, courtId) {
         document.getElementById('selected-court-id').value = courtId;
         const parent = checkbox.closest('.slot-checkbox-label');
 
         if (checkbox.checked) {
-            parent.classList.add('border-[#2C99D6]', 'bg-sky-50/60', 'ring-2', 'ring-[#2C99D6]/20');
+            parent.classList.add('border-2', 'border-[#2C99D6]', 'bg-sky-50', 'ring-2', 'ring-[#2C99D6]/20');
+            parent.classList.remove('border-slate-200', 'bg-white');
         } else {
-            parent.classList.remove('border-[#2C99D6]', 'bg-sky-50/60', 'ring-2', 'ring-[#2C99D6]/20');
+            parent.classList.remove('border-2', 'border-[#2C99D6]', 'bg-sky-50', 'ring-2', 'ring-[#2C99D6]/20');
+            parent.classList.add('border', 'border-slate-200', 'bg-white');
         }
 
         const checkedBoxes = document.querySelectorAll('input[name="slots[]"]:checked');
@@ -852,6 +1103,34 @@
         }
     }
 
+    // Tombol Batal Sesuai Instruksi (Membatalkan seluruh pilihan slot seketika)
+    function cancelAllSelectedSlots() {
+        const checkedBoxes = document.querySelectorAll('input[name="slots[]"]:checked');
+        checkedBoxes.forEach(cb => {
+            cb.checked = false;
+            const parent = cb.closest('.slot-checkbox-label');
+            if (parent) {
+                parent.classList.remove('border-2', 'border-[#2C99D6]', 'bg-sky-50', 'ring-2', 'ring-[#2C99D6]/20');
+                parent.classList.add('border', 'border-slate-200', 'bg-white');
+            }
+        });
+
+        const actionBar = document.getElementById('dynamic-action-bar');
+        if (actionBar) {
+            actionBar.classList.add('hidden');
+        }
+
+        const countSpan = document.getElementById('selected-count');
+        if (countSpan) countSpan.innerText = '0';
+
+        const totalSpan = document.getElementById('selected-total');
+        if (totalSpan) totalSpan.innerText = 'Rp 0';
+
+        if (typeof window.showFloatingNavbar === 'function') {
+            window.showFloatingNavbar();
+        }
+    }
+
     function submitToCart() {
         const form = document.getElementById('booking-form');
         form.action = "{{ route('keranjang.tambah') }}";
@@ -865,7 +1144,7 @@
     }
 
     // -------------------------------------------------------------
-    // Navigasi Carousel Ulasan 3 Kartu (Panah Kiri/Kanan)
+    // Navigasi Carousel Ulasan 3 Kartu
     // -------------------------------------------------------------
     const ulasanCarousel = document.getElementById('ulasan-carousel');
     const ulasanPrevBtn = document.getElementById('ulasan-prev-btn');
@@ -874,14 +1153,12 @@
     function updateUlasanNavButtons() {
         if (!ulasanCarousel || !ulasanPrevBtn || !ulasanNextBtn) return;
 
-        // Panah kiri tampil HANYA jika sudah discroll ke kanan
         if (ulasanCarousel.scrollLeft > 15) {
             ulasanPrevBtn.classList.remove('hidden');
         } else {
             ulasanPrevBtn.classList.add('hidden');
         }
 
-        // Panah kanan sembunyi jika sudah sampai di ujung kanan
         const isEnd = (ulasanCarousel.scrollLeft + ulasanCarousel.clientWidth) >= (ulasanCarousel.scrollWidth - 15);
         if (isEnd) {
             ulasanNextBtn.classList.add('hidden');
@@ -903,11 +1180,9 @@
 
     if (ulasanCarousel) {
         ulasanCarousel.addEventListener('scroll', updateUlasanNavButtons, { passive: true });
-        // Inisialisasi awal
         setTimeout(updateUlasanNavButtons, 200);
     }
 
-    // Inisialisasi Date Strip Bersama
     document.addEventListener('DOMContentLoaded', function() {
         initDateStrip();
     });

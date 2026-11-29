@@ -72,6 +72,10 @@ class PetugasModuleTest extends TestCase
                 'harga' => 50000,
             ]);
         }
+
+        // Pastikan gor_kode petugas selalu sinkron dengan court pengujian
+        $this->petugas->gor_kode = $this->court->gor_kode;
+        $this->petugas->save();
     }
 
     /**

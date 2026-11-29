@@ -30,9 +30,12 @@ class Lapangan extends Model
         'alamat',
         'link_maps',
         'foto_thumbnail',
+        'foto_gor_galeri',
         'foto_court',
+        'foto_court_galeri',
         'deskripsi',
         'aturan_venue',
+        'catatan',
         'fasilitas',
         'tipe_area',
         'jenis_lantai',
@@ -48,8 +51,43 @@ class Lapangan extends Model
     {
         return [
             'fasilitas' => 'array',
+            'foto_gor_galeri' => 'array',
+            'foto_court_galeri' => 'array',
             'durasi_menit' => 'integer',
         ];
+    }
+
+    /**
+     * Mendapatkan seluruh foto GOR untuk preview galeri (minimal 3, maksimal 5 foto).
+     */
+    public function getDaftarFotoGorAttribute(): array
+    {
+        $photos = is_array($this->foto_gor_galeri) ? array_filter($this->foto_gor_galeri) : [];
+        if (empty($photos)) {
+            if ($this->foto_thumbnail) {
+                $photos[] = $this->foto_thumbnail;
+            }
+            if ($this->foto_court && !in_array($this->foto_court, $photos)) {
+                $photos[] = $this->foto_court;
+            }
+        }
+        return array_values($photos);
+    }
+
+    /**
+     * Mendapatkan seluruh foto spesifik court (minimal 1, maksimal 3 foto).
+     */
+    public function getDaftarFotoCourtAttribute(): array
+    {
+        $photos = is_array($this->foto_court_galeri) ? array_filter($this->foto_court_galeri) : [];
+        if (empty($photos)) {
+            if ($this->foto_court) {
+                $photos[] = $this->foto_court;
+            } elseif ($this->foto_thumbnail) {
+                $photos[] = $this->foto_thumbnail;
+            }
+        }
+        return array_values($photos);
     }
 
     /**
