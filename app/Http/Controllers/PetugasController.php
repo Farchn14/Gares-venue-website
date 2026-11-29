@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\ETicketConfirmedMail;
+use App\Mail\TerimaKasihOfflineMail;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Lapangan;
@@ -14,6 +16,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class PetugasController extends Controller
@@ -44,6 +48,9 @@ class PetugasController extends Controller
      */
     public function kalender(Request $request)
     {
+        // Sinkronisasi status selesai otomatis sebelum kalender dimuat
+        Booking::syncStatusSelesai();
+
         $gorKode = $this->getActiveGorKode($request->query('gor_kode'));
 
         // Daftar seluruh venue untuk dropdown
@@ -215,6 +222,22 @@ class PetugasController extends Controller
             $request->ip()
         );
 
+        // Kirim email ucapan terima kasih dan link ulasan jika email penyewa diisi
+        if (!empty($booking->email_pemesan)) {
+            try {
+                Mail::to($booking->email_pemesan)->send(new TerimaKasihOfflineMail($booking));
+                AuditLog::catat(
+                    $user->id,
+                    'petugas',
+                    'EMAIL_TERIMA_KASIH_OFFLINE',
+                    "Email ucapan terima kasih dan tautan ulasan court berhasil dikirim ke {$booking->email_pemesan} untuk booking offline {$booking->kode_booking}",
+                    $request->ip()
+                );
+            } catch (\Throwable $e) {
+                Log::warning("Gagal mengirim email terima kasih offline {$booking->kode_booking}: " . $e->getMessage());
+            }
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -231,6 +254,9 @@ class PetugasController extends Controller
      */
     public function booking(Request $request)
     {
+        // Sinkronisasi status selesai otomatis sebelum daftar booking dimuat
+        Booking::syncStatusSelesai();
+
         $gorKode = $this->getActiveGorKode($request->query('gor_kode'));
         $gorCourtIds = Lapangan::where('gor_kode', $gorKode)->pluck('id');
 
@@ -340,6 +366,23 @@ class PetugasController extends Controller
             "Petugas {$user->nama} mengonfirmasi pesanan {$booking->kode_booking} (Penyewa: {$booking->nama_pemesan})",
             $request->ip()
         );
+
+        // Kirim E-Ticket via Email lengkap dengan Barcode & QR Code
+        if (!empty($booking->email_pemesan)) {
+            try {
+                $booking->loadMissing('lapangan');
+                Mail::to($booking->email_pemesan)->send(new ETicketConfirmedMail($booking));
+                AuditLog::catat(
+                    $booking->user_id,
+                    'petugas',
+                    'EMAIL_ETICKET_TERKIRIM',
+                    "E-Ticket resmi dan Barcode untuk booking {$booking->kode_booking} ({$booking->kode_e_ticket}) berhasil dikirim ke email {$booking->email_pemesan}",
+                    $request->ip()
+                );
+            } catch (\Throwable $e) {
+                Log::warning("Gagal mengirim email E-Ticket {$booking->kode_booking}: " . $e->getMessage());
+            }
+        }
 
         if ($request->wantsJson()) {
             return response()->json(['success' => true, 'message' => "Booking {$booking->kode_booking} berhasil dikonfirmasi!"]);
@@ -474,7 +517,7 @@ class PetugasController extends Controller
             return response()->json([
                 'success' => false,
                 'status' => 'sudah_digunakan',
-                'badge_text' => 'Sudah Digunakan',
+                'badge_text' => 'Sudah Check-in',
                 'badge_color' => 'amber',
                 'message' => "Tiket ini sudah pernah di-scan sebelumnya pada {$waktuScan} WIB.",
                 'penyewa' => $booking->nama_pemesan,
@@ -497,8 +540,8 @@ class PetugasController extends Controller
             ]);
         }
 
-        // Verifikasi Sukses: Update scanned_at & status
-        $booking->scanned_at = Carbon::now();
+        // Verifikasi Sukses: Update scanned_at & pastikan status tetap TERKONFIRMASI (belum selesai)
+        $booking->scanned_at = Carbon::now('Asia/Jakarta');
         $booking->status_booking = Booking::STATUS_TERKONFIRMASI;
         $booking->petugas_id = $user->id;
         $booking->save();
@@ -515,9 +558,9 @@ class PetugasController extends Controller
         return response()->json([
             'success' => true,
             'status' => 'valid',
-            'badge_text' => 'Valid • Siap Main',
+            'badge_text' => 'Terkonfirmasi · Sudah Check-in',
             'badge_color' => 'emerald',
-            'message' => "Tiket berhasil diverifikasi! Selamat bermain.",
+            'message' => "Tiket berhasil diverifikasi! Lencana: Terkonfirmasi · Sudah Check-in.",
             'penyewa' => $booking->nama_pemesan,
             'court_jadwal' => "{$booking->lapangan->nama_court} • " . substr($booking->jam_mulai, 0, 5) . ' - ' . substr($booking->jam_selesai, 0, 5),
             'kode_tiket' => $booking->kode_e_ticket ?? $booking->kode_booking,
@@ -680,5 +723,40 @@ class PetugasController extends Controller
                   });
             })
             ->exists();
+    }
+
+    /**
+     * Endpoint API JSON untuk pembaruan lonceng notifikasi petugas (booking pending pada GOR miliknya).
+     */
+    public function getNotifikasiRingan(Request $request): JsonResponse
+    {
+        $gorKode = $this->getActiveGorKode($request->query('gor_kode'));
+        $gorCourtIds = Lapangan::where('gor_kode', $gorKode)->pluck('id');
+
+        $pendingBookings = Booking::with('lapangan')
+            ->whereIn('lapangan_id', $gorCourtIds)
+            ->where('status_booking', Booking::STATUS_MENUNGGU)
+            ->where('status_bayar', Booking::STATUS_BAYAR_LUNAS)
+            ->latest('id')
+            ->take(10)
+            ->get();
+
+        $items = $pendingBookings->map(function ($b) {
+            return [
+                'id' => $b->id,
+                'kode_booking' => $b->kode_booking,
+                'nama_pemesan' => $b->nama_pemesan,
+                'nama_court' => $b->lapangan->nama_court ?? 'Court',
+                'tanggal' => $b->tanggal->format('d/m/Y'),
+                'jam' => substr($b->jam_mulai, 0, 5) . ' - ' . substr($b->jam_selesai, 0, 5),
+                'total_harga' => 'Rp ' . number_format($b->total_harga, 0, ',', '.'),
+                'url' => route('petugas.booking', ['cari' => $b->kode_booking]),
+            ];
+        });
+
+        return response()->json([
+            'count' => $pendingBookings->count(),
+            'items' => $items,
+        ]);
     }
 }

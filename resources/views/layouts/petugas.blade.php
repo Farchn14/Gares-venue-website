@@ -121,14 +121,52 @@
                 </p>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-4">
                 <div class="text-right hidden sm:block">
                     <p class="text-xs font-bold text-slate-700">
                         {{ \Carbon\Carbon::now()->locale('id')->isoFormat('dddd, D MMMM Y') }}
                     </p>
                     <p class="text-[11px] text-slate-400">Garés Sport Management</p>
                 </div>
-                <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></div>
+
+                <!-- Lonceng Notifikasi Petugas (Real-Time Badge & Dropdown) -->
+                <div class="relative" id="container-notifikasi-petugas">
+                    <button type="button" onclick="toggleDropdownNotifikasi()" id="btn-lonceng-notifikasi"
+                            class="relative p-2.5 rounded-xl border border-slate-200/90 text-slate-600 hover:text-[#2C99D6] hover:bg-sky-50 transition-colors cursor-pointer"
+                            title="Notifikasi Booking Menunggu Konfirmasi">
+                        <i class="ri-notification-3-line text-lg"></i>
+                        <span id="badge-notifikasi-count" class="hidden absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#EB2F33] text-white shadow-xs">
+                            0
+                        </span>
+                    </button>
+
+                    <!-- Dropdown List Notifikasi -->
+                    <div id="dropdown-notifikasi-petugas" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200/90 z-50 p-4 space-y-3 animate-fade-in">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-xs text-slate-900">Perlu Konfirmasi Petugas</span>
+                                <span id="badge-notifikasi-modal" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">0 Baru</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400">Venue Anda</span>
+                        </div>
+
+                        <!-- Daftar Item -->
+                        <div id="list-notifikasi-items" class="max-h-72 overflow-y-auto space-y-2 text-xs">
+                            <div class="text-center py-6 text-slate-400 text-xs">
+                                <i class="ri-checkbox-circle-line text-2xl text-emerald-400 block mb-1"></i>
+                                Tidak ada booking pending yang perlu dicek.
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-100 text-center">
+                            <a href="{{ route('petugas.booking') }}" class="text-xs font-bold text-[#2C99D6] hover:underline">
+                                Buka Semua di Daftar Booking &rarr;
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" title="Mode Siaga Lapangan Aktif"></div>
             </div>
         </header>
 
@@ -197,6 +235,82 @@
             const modal = document.getElementById('modal-logout-petugas');
             if (modal) modal.classList.add('hidden');
         }
+
+        // Dropdown & Fetch Notifikasi Petugas Real-Time
+        function toggleDropdownNotifikasi() {
+            const dd = document.getElementById('dropdown-notifikasi-petugas');
+            if (dd) dd.classList.toggle('hidden');
+        }
+
+        async function fetchNotifikasiPetugas() {
+            try {
+                const res = await fetch("{{ route('petugas.notifikasi.ringan') }}", {
+                    headers: { 'Accept': 'application/json' }
+                });
+                const data = await res.json();
+                const badge = document.getElementById('badge-notifikasi-count');
+                const badgeModal = document.getElementById('badge-notifikasi-modal');
+                const listContainer = document.getElementById('list-notifikasi-items');
+
+                if (badge) {
+                    if (data.count > 0) {
+                        badge.innerText = data.count;
+                        badge.classList.remove('hidden');
+                    } else {
+                        badge.classList.add('hidden');
+                    }
+                }
+
+                if (badgeModal) {
+                    badgeModal.innerText = data.count + ' Menunggu';
+                }
+
+                if (listContainer) {
+                    if (data.count === 0) {
+                        listContainer.innerHTML = `
+                            <div class="text-center py-6 text-slate-400 text-xs">
+                                <i class="ri-checkbox-circle-line text-2xl text-emerald-400 block mb-1"></i>
+                                Tidak ada booking pending yang perlu dicek.
+                            </div>`;
+                    } else {
+                        let html = '';
+                        data.items.forEach(item => {
+                            html += `
+                                <a href="${item.url}" class="block p-2.5 rounded-xl border border-slate-100 hover:border-sky-200 hover:bg-sky-50/50 transition-colors">
+                                    <div class="flex items-center justify-between font-bold text-slate-900">
+                                        <span>${item.nama_pemesan}</span>
+                                        <span class="text-[#2C99D6] font-mono text-[11px]">${item.kode_booking}</span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">
+                                        ${item.nama_court} &bull; ${item.tanggal} (${item.jam})
+                                    </div>
+                                    <div class="flex items-center justify-between text-[11px] mt-1 pt-1 border-t border-slate-100/60">
+                                        <span class="font-bold text-emerald-700">${item.total_harga} (Lunas)</span>
+                                        <span class="font-semibold text-sky-600">Konfirmasi &rarr;</span>
+                                    </div>
+                                </a>`;
+                        });
+                        listContainer.innerHTML = html;
+                    }
+                }
+            } catch (e) {
+                console.error('Error fetching notifikasi petugas:', e);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchNotifikasiPetugas();
+            setInterval(fetchNotifikasiPetugas, 30000);
+        });
+
+        // Tutup dropdown bila klik di luar
+        document.addEventListener('click', (e) => {
+            const container = document.getElementById('container-notifikasi-petugas');
+            const dropdown = document.getElementById('dropdown-notifikasi-petugas');
+            if (container && dropdown && !container.contains(e.target)) {
+                dropdown.classList.add('hidden');
+            }
+        });
     </script>
 
     @stack('scripts')

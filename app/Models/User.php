@@ -29,6 +29,10 @@ class User extends Authenticatable
         'username',
         'email',
         'email_verified_at',
+        'email_otp',
+        'phone_otp',
+        'otp_expires_at',
+        'phone_verified_at',
         'no_hp',
         'password',
         'role',
@@ -43,6 +47,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'email_otp',
+        'phone_otp',
     ];
 
     /**
@@ -54,8 +60,24 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
+            'otp_expires_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * Cek apakah akun penyewa telah menyelesaikan verifikasi 2-langkah.
+     */
+    public function isFullyVerified(): bool
+    {
+        // Admin & Petugas otomatis terverifikasi
+        if ($this->isAdmin() || $this->isPetugas()) {
+            return true;
+        }
+
+        // Penyewa harus memiliki email_verified_at dan phone_verified_at
+        return !is_null($this->email_verified_at) && !is_null($this->phone_verified_at);
     }
 
     /**

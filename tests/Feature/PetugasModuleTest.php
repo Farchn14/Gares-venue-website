@@ -305,7 +305,7 @@ class PetugasModuleTest extends TestCase
         $responseVerif->assertJson([
             'success' => true,
             'status' => 'valid',
-            'badge_text' => 'Valid • Siap Main',
+            'badge_text' => 'Terkonfirmasi · Sudah Check-in',
             'penyewa' => 'Raka Verifikasi',
         ]);
 
@@ -321,7 +321,7 @@ class PetugasModuleTest extends TestCase
         $responseDuplicate->assertJson([
             'success' => false,
             'status' => 'sudah_digunakan',
-            'badge_text' => 'Sudah Digunakan',
+            'badge_text' => 'Sudah Check-in',
         ]);
 
         // Verifikasi Kode Tiket Tidak Ditemukan

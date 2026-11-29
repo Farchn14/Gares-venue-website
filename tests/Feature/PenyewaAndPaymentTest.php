@@ -9,6 +9,8 @@ use App\Models\Lapangan;
 use App\Models\Tarif;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -27,6 +29,13 @@ class PenyewaAndPaymentTest extends TestCase
             'email' => 'penyewa.test@example.com',
             'password' => bcrypt('password'),
         ]);
+
+        if (empty($this->penyewa->email_verified_at) || empty($this->penyewa->phone_verified_at)) {
+            $this->penyewa->update([
+                'email_verified_at' => now(),
+                'phone_verified_at' => now(),
+            ]);
+        }
 
         $this->lapangan = Lapangan::first();
         if (!$this->lapangan) {
@@ -62,6 +71,11 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_beranda_page_renders_with_hero_and_filters(): void
     {
+        config([
+            'services.recaptcha.site_key' => null,
+            'services.recaptcha.secret_key' => null,
+        ]);
+
         $response = $this->get(route('beranda'));
 
         $response->assertStatus(200);
@@ -83,6 +97,11 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_beranda_lapor_keluhan_validates_robot_check_and_records_audit_log(): void
     {
+        config([
+            'services.recaptcha.site_key' => null,
+            'services.recaptcha.secret_key' => null,
+        ]);
+
         // Gagal tanpa robot_check
         $responseFail = $this->post(route('keluhan.post'), [
             'nama_kontak' => 'Budi Santoso',
@@ -119,6 +138,62 @@ class PenyewaAndPaymentTest extends TestCase
         $this->assertDatabaseHas('audit_log', [
             'aksi' => 'LAPORAN_MASALAH',
         ]);
+    }
+
+    /**
+     * 2b. Form Laporan Keluhan dengan reCAPTCHA v2 Aktif: validasi ketat menolak jika kosong / gagal.
+     */
+    public function test_kirim_keluhan_with_recaptcha_fails_when_response_is_empty_or_invalid(): void
+    {
+        config([
+            'services.recaptcha.site_key' => 'dummy_site_key_6LeIxacTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI',
+            'services.recaptcha.secret_key' => 'dummy_secret_key_6LeIxacTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe',
+        ]);
+
+        // 1. Gagal jika g-recaptcha-response kosong
+        $resEmpty = $this->post(route('keluhan.post'), [
+            'nama_kontak' => 'Budi Santoso',
+            'kategori_masalah' => 'Kendala Proses Reservasi',
+            'deskripsi_masalah' => 'Sistem lambat saat memilih jadwal malam.',
+        ]);
+        $resEmpty->assertSessionHasErrors('robot_check');
+
+        // 2. Gagal jika respon dari Google siteverify tidak success
+        Http::fake([
+            'https://www.google.com/recaptcha/api/siteverify*' => Http::response(['success' => false], 200),
+        ]);
+
+        $resInvalid = $this->post(route('keluhan.post'), [
+            'nama_kontak' => 'Budi Santoso',
+            'kategori_masalah' => 'Kendala Proses Reservasi',
+            'deskripsi_masalah' => 'Sistem lambat saat memilih jadwal malam.',
+            'g-recaptcha-response' => 'invalid_token_123',
+        ]);
+        $resInvalid->assertSessionHasErrors('robot_check');
+    }
+
+    /**
+     * 2c. Form Laporan Keluhan dengan reCAPTCHA v2 Aktif: berhasil jika Google siteverify sukses.
+     */
+    public function test_kirim_keluhan_with_recaptcha_success_when_siteverify_passes(): void
+    {
+        config([
+            'services.recaptcha.site_key' => 'dummy_site_key_6LeIxacTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI',
+            'services.recaptcha.secret_key' => 'dummy_secret_key_6LeIxacTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe',
+        ]);
+
+        Http::fake([
+            'https://www.google.com/recaptcha/api/siteverify*' => Http::response(['success' => true], 200),
+        ]);
+
+        $resSuccess = $this->post(route('keluhan.post'), [
+            'nama_kontak' => 'Budi Santoso',
+            'kategori_masalah' => 'Kendala Proses Reservasi',
+            'deskripsi_masalah' => 'Sistem lambat saat memilih jadwal malam.',
+            'g-recaptcha-response' => 'valid_token_pass',
+        ]);
+        $resSuccess->assertRedirect();
+        $resSuccess->assertSessionHas('success');
     }
 
     /**
@@ -838,5 +913,287 @@ class PenyewaAndPaymentTest extends TestCase
 
         // Bersihkan data booking test
         $booking->delete();
+    }
+
+    /**
+     * 24. Metrik Pengguna Beranda hanya menghitung role 'penyewa'.
+     */
+    public function test_beranda_user_count_only_counts_penyewa_role(): void
+    {
+        $penyewaCountBefore = User::where('role', User::ROLE_PENYEWA)->count();
+
+        // Buat admin & petugas baru
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $petugas = User::factory()->create(['role' => User::ROLE_PETUGAS]);
+
+        $response = $this->get(route('beranda'));
+        $response->assertStatus(200);
+
+        // Pastikan variabel totalPengguna di view sama dengan penyewaCountBefore (bukan total seluruh users)
+        $this->assertEquals($penyewaCountBefore, $response->viewData('totalPengguna'));
+        $this->assertLessThan(User::count(), $response->viewData('totalPengguna'));
+
+        $admin->delete();
+        $petugas->delete();
+    }
+
+    /**
+     * 25. Siklus Status Booking: Konfirmasi Petugas, E-Ticket Email, Scan Check-In, dan Auto-Selesai.
+     */
+    public function test_booking_lifecycle_confirmation_email_scan_and_auto_selesai(): void
+    {
+        Mail::fake();
+
+        $petugas = User::factory()->create([
+            'role' => User::ROLE_PETUGAS,
+            'gor_kode' => $this->lapangan->gor_kode,
+        ]);
+
+        // 1. Booking pasca bayar: status_bayar = lunas, status_booking = menunggu
+        $booking = Booking::create([
+            'kode_booking' => 'BK-CYCLE-' . rand(1000, 9999),
+            'user_id' => $this->penyewa->id,
+            'lapangan_id' => $this->lapangan->id,
+            'tipe_booking' => Booking::TIPE_ONLINE,
+            'nama_pemesan' => $this->penyewa->nama,
+            'email_pemesan' => $this->penyewa->email,
+            'no_hp_pemesan' => '081234567890',
+            'tanggal' => Carbon::today('Asia/Jakarta')->toDateString(),
+            'jam_mulai' => '08:00:00',
+            'jam_selesai' => '09:00:00',
+            'total_harga' => 80000,
+            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+            'status_booking' => Booking::STATUS_MENUNGGU,
+        ]);
+
+        // 2. Petugas mengonfirmasi booking -> status_booking terkonfirmasi & kirim E-Ticket email
+        $resKonfirmasi = $this->actingAs($petugas)
+            ->post(route('petugas.booking.konfirmasi', $booking));
+        $resKonfirmasi->assertSessionHas('success');
+
+        $bookingFresh = $booking->fresh();
+        $this->assertEquals(Booking::STATUS_TERKONFIRMASI, $bookingFresh->status_booking);
+        $this->assertNotEmpty($bookingFresh->kode_e_ticket);
+        Mail::assertSent(\App\Mail\ETicketConfirmedMail::class);
+
+        // 3. Scan E-Ticket di venue oleh petugas -> scanned_at terisi, status tetap terkonfirmasi (tidak langsung selesai)
+        $resScan = $this->actingAs($petugas)
+            ->postJson(route('petugas.scan.verifikasi'), [
+                'kode' => $bookingFresh->kode_e_ticket,
+            ]);
+        $resScan->assertStatus(200);
+        $resScan->assertJson([
+            'success' => true,
+            'badge_text' => 'Terkonfirmasi · Sudah Check-in',
+        ]);
+
+        $bookingScanned = $booking->fresh();
+        $this->assertNotNull($bookingScanned->scanned_at);
+        $this->assertEquals(Booking::STATUS_TERKONFIRMASI, $bookingScanned->status_booking);
+
+        // 4. Scan ulang tiket yang sudah di-scan harus ditolak
+        $resScanUlang = $this->actingAs($petugas)
+            ->postJson(route('petugas.scan.verifikasi'), [
+                'kode' => $bookingFresh->kode_e_ticket,
+            ]);
+        $resScanUlang->assertJson([
+            'success' => false,
+            'badge_text' => 'Sudah Check-in',
+        ]);
+
+        // 5. Sesi sewa berakhir -> otomatis beralih menjadi SELESAI
+        $bookingScanned->tanggal = Carbon::yesterday('Asia/Jakarta')->toDateString();
+        $bookingScanned->save();
+
+        Booking::syncStatusSelesai();
+        $this->assertEquals(Booking::STATUS_SELESAI, $bookingScanned->fresh()->status_booking);
+
+        $booking->delete();
+        $petugas->delete();
+    }
+
+    /**
+     * 26. Validasi Penolakan Otomatis Booking di Backend (5 Skenario Ketat).
+     */
+    public function test_strict_backend_booking_rejections(): void
+    {
+        $futureDate = Carbon::now('Asia/Jakarta')->addDays(10)->toDateString();
+
+        // 1. Penolakan Bentrok Jadwal / Double Booking
+        $existingBooking = Booking::create([
+            'kode_booking' => 'BK-EXIST-' . rand(1000, 9999),
+            'user_id' => $this->penyewa->id,
+            'lapangan_id' => $this->lapangan->id,
+            'tipe_booking' => Booking::TIPE_ONLINE,
+            'nama_pemesan' => 'Penyewa 1',
+            'email_pemesan' => 'p1@example.com',
+            'no_hp_pemesan' => '08123456789',
+            'tanggal' => $futureDate,
+            'jam_mulai' => '14:00:00',
+            'jam_selesai' => '15:00:00',
+            'total_harga' => 80000,
+            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+            'status_booking' => Booking::STATUS_TERKONFIRMASI,
+        ]);
+
+        $responseConflict = $this->actingAs($this->penyewa)
+            ->post(route('keranjang.tambah'), [
+                'lapangan_id' => $this->lapangan->id,
+                'tanggal' => $futureDate,
+                'slots' => ['14:00 - 15:00'],
+            ]);
+        $responseConflict->assertSessionHas('error');
+
+        // 2. Penolakan Sesi Jadwal yang Sudah Terlewat
+        $responsePast = $this->actingAs($this->penyewa)
+            ->post(route('keranjang.tambah'), [
+                'lapangan_id' => $this->lapangan->id,
+                'tanggal' => Carbon::yesterday('Asia/Jakarta')->toDateString(),
+                'slots' => ['10:00 - 11:00'],
+            ]);
+        $responsePast->assertSessionHas('error');
+
+        // 3. Penolakan Lapangan Nonaktif / Maintenance
+        $this->lapangan->status = Lapangan::STATUS_MAINTENANCE;
+        $this->lapangan->save();
+
+        $responseMaintenance = $this->actingAs($this->penyewa)
+            ->post(route('keranjang.tambah'), [
+                'lapangan_id' => $this->lapangan->id,
+                'tanggal' => $futureDate,
+                'slots' => ['16:00 - 17:00'],
+            ]);
+        $responseMaintenance->assertSessionHas('error');
+
+        // Kembalikan status aktif
+        $this->lapangan->status = Lapangan::STATUS_AKTIF;
+        $this->lapangan->save();
+
+        // 4. Penolakan di Luar Jam Operasional
+        $responseOutOperating = $this->actingAs($this->penyewa)
+            ->post(route('keranjang.tambah'), [
+                'lapangan_id' => $this->lapangan->id,
+                'tanggal' => $futureDate,
+                'slots' => ['02:00 - 03:00'],
+            ]);
+        $responseOutOperating->assertSessionHas('error');
+
+        // 5. Penolakan Reject jika Tiket Sudah Di-scan
+        $existingBooking->scanned_at = Carbon::now('Asia/Jakarta');
+        $existingBooking->save();
+
+        $responseRejectScanned = $this->actingAs($this->penyewa)
+            ->post(route('pesanan.reject', $existingBooking));
+        $responseRejectScanned->assertSessionHas('error');
+
+        $existingBooking->delete();
+    }
+
+    /**
+     * 27. Lonceng Notifikasi Ringan Petugas dan Scheduler Pengingat.
+     */
+    public function test_petugas_notification_bell_and_reminder_scheduler(): void
+    {
+        Mail::fake();
+
+        $petugas = User::factory()->create([
+            'role' => User::ROLE_PETUGAS,
+            'gor_kode' => $this->lapangan->gor_kode,
+        ]);
+
+        $pendingBooking = Booking::create([
+            'kode_booking' => 'BK-NOTIF-' . rand(1000, 9999),
+            'user_id' => $this->penyewa->id,
+            'lapangan_id' => $this->lapangan->id,
+            'tipe_booking' => Booking::TIPE_ONLINE,
+            'nama_pemesan' => 'Pemesan Pending',
+            'email_pemesan' => 'pending@example.com',
+            'no_hp_pemesan' => '08123456789',
+            'tanggal' => Carbon::tomorrow('Asia/Jakarta')->toDateString(),
+            'jam_mulai' => '10:00:00',
+            'jam_selesai' => '11:00:00',
+            'total_harga' => 85000,
+            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+            'status_booking' => Booking::STATUS_MENUNGGU,
+        ]);
+
+        // Uji endpoint notifikasi ringan petugas
+        $responseNotif = $this->actingAs($petugas)
+            ->getJson(route('petugas.notifikasi.ringan'));
+
+        $responseNotif->assertStatus(200);
+        $responseNotif->assertJsonStructure(['count', 'items']);
+        $this->assertGreaterThanOrEqual(1, $responseNotif->json('count'));
+
+        // Ubah menjadi terkonfirmasi untuk uji pengingat H-1
+        $pendingBooking->status_booking = Booking::STATUS_TERKONFIRMASI;
+        $pendingBooking->save();
+
+        // Jalankan artisan command pengingat
+        $this->artisan('booking:send-reminders')->assertExitCode(0);
+        Mail::assertSent(\App\Mail\PengingatJadwalMail::class);
+
+        $pendingBooking->delete();
+        $petugas->delete();
+    }
+
+    /**
+     * E2E: Pilih slot dan klik Bayar Sekarang langsung menampilkan halaman pembayaran lengkap dengan ringkasan.
+     */
+    public function test_pilih_slot_dan_klik_bayar_sekarang_langsung_tampil_halaman_pembayaran(): void
+    {
+        $tanggal = Carbon::tomorrow('Asia/Jakarta')->toDateString();
+        $slotStr = "{$this->lapangan->id}#15:00 - 16:00";
+
+        $response = $this->actingAs($this->penyewa)
+            ->post(route('pesan.langsung'), [
+                'lapangan_id' => $this->lapangan->id,
+                'tanggal' => $tanggal,
+                'slots' => [$slotStr],
+            ]);
+
+        $response->assertRedirect();
+        $targetUrl = $response->headers->get('Location');
+        $this->assertStringContainsString('/pembayaran?booking_ids=', $targetUrl);
+
+        // Akses halaman pembayaran yang diarahkan
+        $paymentPage = $this->actingAs($this->penyewa)->get($targetUrl);
+        $paymentPage->assertStatus(200);
+        $paymentPage->assertViewIs('penyewa.pembayaran');
+        $paymentPage->assertSee($this->lapangan->nama_gor);
+        $paymentPage->assertSee('15:00 - 16:00');
+        $paymentPage->assertSee('Data Penyewa');
+        $paymentPage->assertSee('Informasi Venue');
+        $paymentPage->assertSee('Jadwal Booking');
+    }
+
+    /**
+     * E2E: Tamu yang memilih slot dan klik Bayar Sekarang diarahkan login, lalu langsung melanjutkan ke pembayaran (bukan beranda).
+     */
+    public function test_tamu_pilih_slot_bayar_sekarang_diarahkan_login_lalu_langsung_ke_pembayaran_setelah_login(): void
+    {
+        $tanggal = Carbon::tomorrow('Asia/Jakarta')->toDateString();
+        $slotStr = "{$this->lapangan->id}#16:00 - 17:00";
+
+        // 1. Tamu klik Bayar Sekarang
+        $response = $this->post(route('pesan.langsung'), [
+            'lapangan_id' => $this->lapangan->id,
+            'tanggal' => $tanggal,
+            'slots' => [$slotStr],
+        ]);
+
+        $response->assertRedirect(route('login', ['mode' => 'login']));
+        $this->assertTrue(session()->has('pending_direct_booking'));
+
+        // 2. Tamu login dengan akun penyewa yang terverifikasi penuh
+        $loginRes = $this->post(route('login.post'), [
+            'email' => $this->penyewa->email,
+            'password' => 'password',
+        ]);
+
+        // Dipastikan diarahkan langsung ke halaman pembayaran (bukan beranda)
+        $loginRes->assertRedirect();
+        $targetUrl = $loginRes->headers->get('Location');
+        $this->assertStringContainsString('/pembayaran?booking_ids=', $targetUrl);
     }
 }

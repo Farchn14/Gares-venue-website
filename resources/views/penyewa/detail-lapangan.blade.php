@@ -415,7 +415,7 @@
                                     @else
                                         <!-- Slot Tersedia (Rp 50.000 / Selected State sesuai image_c9a921.png) -->
                                         <label class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
-                                            <input type="checkbox" name="slots[]" value="{{ $slot['slot_str'] }}"
+                                            <input type="checkbox" name="slots[]" value="{{ $court->id }}#{{ $slot['slot_str'] }}"
                                                    data-court-id="{{ $court->id }}"
                                                    data-harga="{{ $slot['harga'] }}"
                                                    data-slot="{{ $slot['slot_str'] }}"
@@ -1049,7 +1049,7 @@
                         } else {
                             slotsHtml += `
                                 <label class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
-                                    <input type="checkbox" name="slots[]" value="${slot.slot_str}"
+                                    <input type="checkbox" name="slots[]" value="${court.id}#${slot.slot_str}"
                                            data-court-id="${court.id}"
                                            data-harga="${slot.harga}"
                                            data-slot="${slot.slot_str}"
@@ -1150,12 +1150,22 @@
     }
 
     function submitToCart() {
+        const checkedBoxes = document.querySelectorAll('input[name="slots[]"]:checked');
+        if (checkedBoxes.length === 0) {
+            alert('Silakan pilih minimal satu jadwal sesi bermain.');
+            return;
+        }
         const form = document.getElementById('booking-form');
         form.action = "{{ route('keranjang.tambah') }}";
         form.submit();
     }
 
     function submitToDirectPay() {
+        const checkedBoxes = document.querySelectorAll('input[name="slots[]"]:checked');
+        if (checkedBoxes.length === 0) {
+            alert('Silakan pilih minimal satu jadwal sesi bermain.');
+            return;
+        }
         const form = document.getElementById('booking-form');
         form.action = "{{ route('pesan.langsung') }}";
         form.submit();

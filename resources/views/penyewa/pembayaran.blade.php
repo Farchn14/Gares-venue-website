@@ -58,7 +58,7 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-500 mb-1.5">Nomor Ponsel <span class="text-[#EB2F33]">*</span></label>
-                                <input type="text" name="nomor_ponsel" value="{{ $user?->telepon ?: ($user?->nomor_hp ?: '62895414697722') }}" required
+                                <input type="text" name="nomor_ponsel" value="{{ $user?->no_hp ?: ($user?->telepon ?: '62895414697722') }}" required
                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100 transition-all">
                             </div>
                             <div>

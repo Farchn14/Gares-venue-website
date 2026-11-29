@@ -41,8 +41,8 @@ class PenyewaController extends Controller
             ->pluck('kota')
             ->filter();
 
-        // Hitung metrik dinamis langsung dari database TiDB
-        $totalPengguna = User::count();
+        // Hitung metrik dinamis langsung dari database TiDB (hanya role penyewa yang dihitung)
+        $totalPengguna = User::where('role', User::ROLE_PENYEWA)->count();
         $totalKota = Lapangan::whereNotNull('kota')->distinct()->count('kota');
         $totalLapangan = Lapangan::where('status', Lapangan::STATUS_AKTIF)->count();
 
@@ -104,6 +104,7 @@ class PenyewaController extends Controller
                 }
             } catch (\Throwable $e) {
                 Log::warning('reCAPTCHA verification exception: ' . $e->getMessage());
+                return back()->withInput()->withErrors(['robot_check' => 'Gagal memverifikasi respon reCAPTCHA dengan server Google. Silakan coba beberapa saat lagi.']);
             }
         } else {
             // Fallback server-side anti-bot verification
@@ -368,24 +369,62 @@ class PenyewaController extends Controller
         $lapangan = Lapangan::findOrFail($request->lapangan_id);
         $user = Auth::user();
 
-        // Cek anti-bentrok jadwal untuk tiap slot
-        foreach ($request->slots as $slotStr) {
+        // 1. Validasi Akun: Wajib verifikasi 2-langkah sebelum memesan
+        if ($user->isPenyewa() && !$user->isFullyVerified()) {
+            return redirect()->route('auth.verifikasi')->with('info', 'Harap selesaikan verifikasi 2 langkah akun Anda sebelum memesan lapangan.');
+        }
+
+        // 2. Validasi Court / GOR: Wajib berstatus AKTIF
+        if ($lapangan->status !== Lapangan::STATUS_AKTIF) {
+            return back()->with('error', "Lapangan {$lapangan->nama_court} saat ini sedang tidak aktif atau dalam masa pemeliharaan.");
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
+        $bukaStr = substr($lapangan->jam_buka, 0, 5);
+        $tutupStr = substr($lapangan->jam_tutup, 0, 5);
+
+        // Cek anti-bentrok, jam operasional, dan sesi terlewat untuk tiap slot
+        foreach ($request->slots as $slotItem) {
+            if (str_contains($slotItem, '#')) {
+                [$cId, $slotTime] = explode('#', $slotItem, 2);
+                $targetCourt = Lapangan::find($cId) ?? $lapangan;
+                $slotStr = $slotTime;
+            } else {
+                $targetCourt = $lapangan;
+                $slotStr = $slotItem;
+            }
+
             [$jamMulai, $jamSelesai] = explode('-', $slotStr);
             $jamMulai = trim($jamMulai);
             $jamSelesai = trim($jamSelesai);
 
-            if ($this->isSlotBooked($lapangan->id, $request->tanggal, $jamMulai, $jamSelesai)) {
-                return back()->with('error', "Maaf, slot {$jamMulai} - {$jamSelesai} sudah terisi atau dipesan orang lain.");
+            $bukaStr = substr($targetCourt->jam_buka, 0, 5);
+            $tutupStr = substr($targetCourt->jam_tutup, 0, 5);
+
+            // 3. Validasi di luar jam operasional
+            if ($jamMulai < $bukaStr || $jamSelesai > $tutupStr) {
+                return back()->with('error', "Jadwal sesi {$jamMulai} - {$jamSelesai} berada di luar jam operasional lapangan ({$bukaStr} - {$tutupStr} WIB).");
             }
 
-            $harga = $lapangan->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
+            // 4. Validasi sesi yang telah terlewat dibanding waktu Asia/Jakarta
+            $slotStartCarbon = Carbon::parse($request->tanggal . ' ' . $jamMulai, 'Asia/Jakarta');
+            if ($slotStartCarbon->lessThanOrEqualTo($now)) {
+                return back()->with('error', "Sesi jadwal {$jamMulai} - {$jamSelesai} telah terlewat dibanding waktu sekarang dan tidak dapat dipesan.");
+            }
+
+            // 5. Validasi anti-bentrok jadwal (double booking)
+            if ($this->isSlotBooked($targetCourt->id, $request->tanggal, $jamMulai, $jamSelesai)) {
+                return back()->with('error', "Maaf, slot {$jamMulai} - {$jamSelesai} pada {$targetCourt->nama_court} sudah terisi atau dipesan orang lain.");
+            }
+
+            $harga = $targetCourt->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
 
             Booking::create([
                 'kode_booking' => 'GRS-CRT-' . strtoupper(Str::random(8)),
                 'kode_e_ticket' => null,
                 'user_id' => $user->id,
                 'petugas_id' => null,
-                'lapangan_id' => $lapangan->id,
+                'lapangan_id' => $targetCourt->id,
                 'tipe_booking' => Booking::TIPE_ONLINE,
                 'nama_pemesan' => $user->nama,
                 'email_pemesan' => $user->email,
@@ -408,37 +447,98 @@ class PenyewaController extends Controller
      */
     public function pesanLangsung(Request $request): RedirectResponse
     {
-        if (!Auth::check()) {
-            return redirect()->route('login')->with('info', 'Silakan masuk untuk melanjutkan pemesanan langsung.');
-        }
-
         $request->validate([
             'lapangan_id' => ['required', 'exists:lapangan,id'],
             'tanggal' => ['required', 'date'],
             'slots' => ['required', 'array', 'min:1'],
+        ], [
+            'lapangan_id.required' => 'Lapangan wajib dipilih.',
+            'tanggal.required' => 'Tanggal pemesanan wajib dipilih.',
+            'slots.required' => 'Silakan pilih minimal satu jadwal sesi bermain.',
+            'slots.min' => 'Silakan pilih minimal satu jadwal sesi bermain.',
         ]);
 
-        $lapangan = Lapangan::findOrFail($request->lapangan_id);
+        // Jika belum login, simpan payload pemesanan dan arahkan ke login dengan guest intended
+        if (!Auth::check()) {
+            session([
+                'pending_direct_booking' => [
+                    'lapangan_id' => $request->lapangan_id,
+                    'tanggal' => $request->tanggal,
+                    'slots' => $request->slots,
+                ]
+            ]);
+
+            return redirect()->guest(route('login', ['mode' => 'login']))
+                ->with('info', 'Silakan masuk atau daftar terlebih dahulu untuk melanjutkan pembayaran pesanan Anda.');
+        }
+
         $user = Auth::user();
+
+        // 1. Validasi Akun: Wajib verifikasi 2-langkah sebelum memesan
+        if ($user->isPenyewa() && !$user->isFullyVerified()) {
+            session([
+                'pending_direct_booking' => [
+                    'lapangan_id' => $request->lapangan_id,
+                    'tanggal' => $request->tanggal,
+                    'slots' => $request->slots,
+                ]
+            ]);
+
+            return redirect()->route('auth.verifikasi')
+                ->with('info', 'Harap selesaikan verifikasi 2 langkah akun Anda sebelum melanjutkan pembayaran lapangan.');
+        }
+
+        $lapangan = Lapangan::findOrFail($request->lapangan_id);
+
+        // 2. Validasi Court / GOR: Wajib berstatus AKTIF
+        if ($lapangan->status !== Lapangan::STATUS_AKTIF) {
+            return back()->with('error', "Lapangan {$lapangan->nama_court} saat ini sedang tidak aktif atau dalam masa pemeliharaan.");
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
         $createdBookingIds = [];
 
-        foreach ($request->slots as $slotStr) {
+        foreach ($request->slots as $slotItem) {
+            if (str_contains($slotItem, '#')) {
+                [$cId, $slotTime] = explode('#', $slotItem, 2);
+                $targetCourt = Lapangan::find($cId) ?? $lapangan;
+                $slotStr = $slotTime;
+            } else {
+                $targetCourt = $lapangan;
+                $slotStr = $slotItem;
+            }
+
             [$jamMulai, $jamSelesai] = explode('-', $slotStr);
             $jamMulai = trim($jamMulai);
             $jamSelesai = trim($jamSelesai);
 
-            if ($this->isSlotBooked($lapangan->id, $request->tanggal, $jamMulai, $jamSelesai)) {
-                return back()->with('error', "Slot {$jamMulai} - {$jamSelesai} sudah dipesan orang lain. Silakan pilih slot lainnya.");
+            $bukaStr = substr($targetCourt->jam_buka, 0, 5);
+            $tutupStr = substr($targetCourt->jam_tutup, 0, 5);
+
+            // 3. Validasi di luar jam operasional
+            if ($jamMulai < $bukaStr || $jamSelesai > $tutupStr) {
+                return back()->with('error', "Jadwal sesi {$jamMulai} - {$jamSelesai} berada di luar jam operasional lapangan ({$bukaStr} - {$tutupStr} WIB).");
             }
 
-            $harga = $lapangan->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
+            // 4. Validasi sesi yang telah terlewat dibanding waktu Asia/Jakarta
+            $slotStartCarbon = Carbon::parse($request->tanggal . ' ' . $jamMulai, 'Asia/Jakarta');
+            if ($slotStartCarbon->lessThanOrEqualTo($now)) {
+                return back()->with('error', "Sesi jadwal {$jamMulai} - {$jamSelesai} telah terlewat dibanding waktu sekarang dan tidak dapat dipesan.");
+            }
+
+            // 5. Validasi anti-bentrok jadwal (double booking)
+            if ($this->isSlotBooked($targetCourt->id, $request->tanggal, $jamMulai, $jamSelesai)) {
+                return back()->with('error', "Slot {$jamMulai} - {$jamSelesai} pada {$targetCourt->nama_court} sudah dipesan orang lain. Silakan pilih slot lainnya.");
+            }
+
+            $harga = $targetCourt->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
 
             $booking = Booking::create([
                 'kode_booking' => 'GRS-' . date('Ymd') . '-' . strtoupper(Str::random(5)),
                 'kode_e_ticket' => null,
                 'user_id' => $user->id,
                 'petugas_id' => null,
-                'lapangan_id' => $lapangan->id,
+                'lapangan_id' => $targetCourt->id,
                 'tipe_booking' => Booking::TIPE_ONLINE,
                 'nama_pemesan' => $user->nama,
                 'email_pemesan' => $user->email,
@@ -455,6 +555,10 @@ class PenyewaController extends Controller
             $createdBookingIds[] = $booking->id;
         }
 
+        if (empty($createdBookingIds)) {
+            return back()->with('error', 'Tidak ada jadwal sesi yang berhasil dipesan.');
+        }
+
         return redirect()->route('pembayaran.proses', ['booking_ids' => implode(',', $createdBookingIds)]);
     }
 
@@ -466,14 +570,8 @@ class PenyewaController extends Controller
         $userId = Auth::id();
         $activeTab = $request->query('tab', 'keranjang');
 
-        // Otomatis cek dan update tiket yang hangus (melewati hari H tanpa scan)
-        if ($userId) {
-            Booking::where('user_id', $userId)
-                ->where('status_booking', Booking::STATUS_TERKONFIRMASI)
-                ->where('tanggal', '<', Carbon::today()->toDateString())
-                ->whereNull('scanned_at')
-                ->update(['status_booking' => Booking::STATUS_HANGUS]);
-        }
+        // Otomatis sinkronisasi sesi sewa yang telah selesai maupun tiket hangus
+        Booking::syncStatusSelesai();
 
         // 1. Data Tab Keranjang
         $keranjangItems = $userId ? Booking::with('lapangan')
@@ -562,12 +660,17 @@ class PenyewaController extends Controller
             return back()->with('error', 'Anda tidak memiliki hak atas pesanan ini.');
         }
 
-        // Cek syarat reject: status terkonfirmasi, belum pernah di-scan, dan dalam batas waktu
+        // Cek status booking yang valid untuk di-reject
+        if (!in_array($booking->status_booking, [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_MENUNGGU])) {
+            return back()->with('error', 'Pesanan dengan status ini tidak dapat dibatalkan.');
+        }
+
+        // Cek syarat reject: belum pernah di-scan, dan dalam batas waktu
         if ($booking->scanned_at !== null) {
             return back()->with('error', 'Tiket sudah pernah di-scan di venue dan tidak dapat dibatalkan.');
         }
 
-        if ($booking->batas_reject_at && Carbon::now()->greaterThan($booking->batas_reject_at)) {
+        if ($booking->batas_reject_at && Carbon::now('Asia/Jakarta')->greaterThan($booking->batas_reject_at)) {
             return back()->with('error', 'Batas waktu pembatalan pesanan telah berakhir.');
         }
 
@@ -613,7 +716,8 @@ class PenyewaController extends Controller
     public function prosesPayment(Request $request)
     {
         if (!Auth::check()) {
-            return redirect()->route('login')->with('info', 'Silakan masuk terlebih dahulu untuk melanjutkan pembayaran.');
+            return redirect()->guest(route('login', ['mode' => 'login']))
+                ->with('info', 'Silakan masuk terlebih dahulu untuk melanjutkan pembayaran.');
         }
 
         // Ambil booking_ids dari query parameter atau form

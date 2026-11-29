@@ -29,6 +29,7 @@ class UserFactory extends Factory
             'username' => fake()->unique()->userName(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
+            'phone_verified_at' => now(),
             'no_hp' => fake('id_ID')->phoneNumber(),
             'password' => static::$password ??= Hash::make('password'),
             'role' => User::ROLE_PENYEWA,
@@ -57,6 +58,7 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+            'phone_verified_at' => null,
         ]);
     }
 }

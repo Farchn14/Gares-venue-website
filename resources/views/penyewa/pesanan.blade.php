@@ -197,11 +197,11 @@
 
                                         @if($pesanan->status_booking === 'terkonfirmasi')
                                             <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
-                                                <!-- Tombol E-Ticket Lengkap -->
-                                                <button type="button" onclick="bukaModalETicket('{{ $pesanan->kode_e_ticket }}', '{{ $pesanan->kode_booking }}', '{{ $pesanan->lapangan->nama_court }}', '{{ $pesanan->lapangan->nama_gor }}', '{{ $pesanan->nama_pemesan }}', '{{ $pesanan->email_pemesan }}', '{{ $pesanan->created_at ? $pesanan->created_at->format('H:i, d-m-Y') : date('H:i, d-m-Y') }} WIB', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }} • {{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ route('pesanan.eticket.pdf', $pesanan->id) }}')"
-                                                        class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all">
-                                                    <i class="ri-qr-code-line"></i>
-                                                    <span>E-Ticket</span>
+                                                <!-- Tombol Detail Pesanan (E-Ticket Resmi via Email) -->
+                                                <button type="button" onclick="bukaModalDetailTerkonfirmasi('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pesanan->email_pemesan ?? $pesanan->user?->email ?? '-') }}', '{{ addslashes($pesanan->no_hp_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}', '{{ $pesanan->kode_e_ticket }}')"
+                                                        class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
+                                                    <i class="ri-file-list-3-line text-sm"></i>
+                                                    <span>Detail Pesanan</span>
                                                 </button>
 
                                                 <!-- Tombol WA Petugas -->
@@ -397,70 +397,74 @@
 </div>
 
 <!-- ========================================================= -->
-<!-- MODAL E-TICKET (Pop-up Barcode & QR Lengkap + Ekspor PDF) -->
+<!-- MODAL DETAIL PESANAN TERKONFIRMASI (Tanpa Barcode di Web) -->
 <!-- ========================================================= -->
-<div id="modal-eticket" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-    <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 text-center space-y-4 max-h-[90vh] overflow-y-auto">
-        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-            <span class="text-xs font-bold text-[#2C99D6] uppercase tracking-wider flex items-center gap-1.5">
-                <i class="ri-qr-code-line text-base"></i>
-                <span>E-Ticket Resmi Garés</span>
-            </span>
-            <button type="button" onclick="tutupModalETicket()" class="text-slate-400 hover:text-slate-700">
-                <i class="ri-close-line text-2xl"></i>
+<div id="modal-detail-terkonfirmasi" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                    <i class="ri-checkbox-circle-fill"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Detail Pesanan Terkonfirmasi</h3>
+                    <p class="text-[11px] text-slate-400">Kode Booking: <span id="conf-kode-booking" class="font-mono font-bold text-slate-700">-</span></p>
+                </div>
+            </div>
+            <button type="button" onclick="tutupModalDetailTerkonfirmasi()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+                <i class="ri-close-line text-xl"></i>
             </button>
         </div>
 
-        <div>
-            <h3 class="text-lg font-extrabold text-slate-900" id="ticket-court">-</h3>
-            <p class="text-xs text-slate-500" id="ticket-gor">-</p>
-        </div>
-
-        <!-- QR & Barcode Visual -->
-        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 inline-block mx-auto">
-            <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=GARES_ETICKET_VERIFIED"
-                 alt="QR E-Ticket" class="w-36 h-36 object-contain mx-auto">
-            <p class="font-mono font-extrabold text-sm text-[#2C99D6] mt-2 tracking-wider" id="ticket-code">ETK-XXXX</p>
-            <p class="text-[10px] text-slate-400">Kode Booking: <span id="ticket-booking" class="font-mono font-bold text-slate-700">-</span></p>
-        </div>
-
-        <!-- Detail Lengkap E-Ticket Sesuai Kebutuhan User -->
-        <div class="text-xs text-slate-600 space-y-1.5 text-left bg-sky-50/60 p-4 rounded-2xl border border-sky-100">
-            <div class="flex justify-between border-b border-sky-100/60 pb-1">
-                <span class="text-slate-500">Nama Pemesan:</span>
-                <span class="font-bold text-slate-800" id="ticket-pemesan">-</span>
-            </div>
-            <div class="flex justify-between border-b border-sky-100/60 pb-1">
-                <span class="text-slate-500">Email:</span>
-                <span class="font-medium text-slate-800" id="ticket-email">-</span>
-            </div>
-            <div class="flex justify-between border-b border-sky-100/60 pb-1">
-                <span class="text-slate-500">Waktu Pemesanan:</span>
-                <span class="font-medium text-slate-800" id="ticket-waktu-pesan">-</span>
-            </div>
-            <div class="flex justify-between border-b border-sky-100/60 pb-1">
-                <span class="text-slate-500">Tanggal & Jadwal:</span>
-                <span class="font-bold text-[#2C99D6]" id="ticket-jadwal">-</span>
-            </div>
-            <div class="flex justify-between pt-1">
-                <span class="text-slate-700 font-bold">Total Pembayaran:</span>
-                <span class="font-extrabold text-emerald-600 text-sm" id="ticket-total">-</span>
+        <!-- Banner Info E-Ticket via Email -->
+        <div class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-900">
+            <i class="ri-mail-check-line text-lg text-emerald-600 shrink-0 mt-0.5"></i>
+            <div>
+                <span class="font-bold block text-emerald-800">E-Ticket &amp; Barcode Terkirim ke Email</span>
+                <p class="text-[11px] text-emerald-700 leading-relaxed mt-0.5">
+                    Barcode / QR Code resmi untuk pemindaian telah dikirimkan ke email Anda. Silakan tunjukkan barcode dari email kepada petugas venue saat check-in.
+                </p>
             </div>
         </div>
 
-        <p class="text-[11px] text-slate-400 leading-tight">
-            Tunjukkan E-Ticket ini saat tiba di venue untuk scan check-in.
-        </p>
+        <!-- Rincian Pemesan & Venue -->
+        <div class="text-xs text-slate-600 space-y-2.5 bg-slate-50/70 p-4 rounded-2xl border border-slate-100">
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Kode E-Ticket:</span>
+                <span class="font-mono font-bold text-[#2C99D6]" id="conf-kode-eticket">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Nama GOR / Venue:</span>
+                <span class="font-bold text-slate-900 text-right" id="conf-venue-name">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Court / Lapangan:</span>
+                <span class="font-bold text-[#0F5B85]" id="conf-court-name">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Nama Pemesan:</span>
+                <span class="font-bold text-slate-800" id="conf-nama-pemesan">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Email Pemesan:</span>
+                <span class="font-bold text-slate-800" id="conf-email-pemesan">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">No. Telepon:</span>
+                <span class="font-bold text-slate-800" id="conf-telepon-pemesan">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Jadwal Sesi:</span>
+                <span class="font-bold text-slate-800 text-right" id="conf-jadwal-sesi">-</span>
+            </div>
+            <div class="flex justify-between pt-0.5">
+                <span class="text-slate-400 font-medium">Total Pembayaran:</span>
+                <span class="font-extrabold text-[#2C99D6] text-sm" id="conf-total-bayar">-</span>
+            </div>
+        </div>
 
-        <!-- Tombol Aksi Unduh PDF -->
-        <div class="pt-2 flex items-center justify-center gap-3">
-            <a id="ticket-pdf-btn" href="#" target="_blank"
-               class="px-5 py-2.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] active:scale-95 text-white font-bold text-xs shadow-md shadow-sky-200 transition-all flex items-center gap-2">
-                <i class="ri-file-pdf-line text-sm"></i>
-                <span>Cetak / Unduh PDF</span>
-            </a>
-            <button type="button" onclick="tutupModalETicket()"
-                    class="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors">
+        <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="tutupModalDetailTerkonfirmasi()" class="w-full py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
                 Tutup
             </button>
         </div>
@@ -693,23 +697,34 @@
         if (modal) modal.classList.add('hidden');
     }
 
-    // Modal E-Ticket Lengkap
+    // Modal Detail Pesanan Terkonfirmasi (Tanpa Barcode di Web)
+    function bukaModalDetailTerkonfirmasi(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking, kodeEticket) {
+        document.getElementById('conf-venue-name').innerText = gor;
+        document.getElementById('conf-nama-pemesan').innerText = pemesan;
+        document.getElementById('conf-email-pemesan').innerText = email;
+        document.getElementById('conf-telepon-pemesan').innerText = telepon;
+        document.getElementById('conf-court-name').innerText = court;
+        document.getElementById('conf-jadwal-sesi').innerText = tanggal + ' • ' + jam;
+        document.getElementById('conf-total-bayar').innerText = total;
+        document.getElementById('conf-kode-booking').innerText = kodeBooking;
+        document.getElementById('conf-kode-eticket').innerText = kodeEticket || kodeBooking;
+
+        const modal = document.getElementById('modal-detail-terkonfirmasi');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function tutupModalDetailTerkonfirmasi() {
+        const modal = document.getElementById('modal-detail-terkonfirmasi');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // Modal E-Ticket Lengkap (Fallback kompatibilitas)
     function bukaModalETicket(code, booking, court, gor, pemesan, email, waktuPesan, jadwal, total, pdfUrl) {
-        document.getElementById('ticket-code').innerText = code;
-        document.getElementById('ticket-booking').innerText = booking;
-        document.getElementById('ticket-court').innerText = court;
-        document.getElementById('ticket-gor').innerText = gor;
-        document.getElementById('ticket-pemesan').innerText = pemesan;
-        document.getElementById('ticket-email').innerText = email;
-        document.getElementById('ticket-waktu-pesan').innerText = waktuPesan;
-        document.getElementById('ticket-jadwal').innerText = jadwal;
-        document.getElementById('ticket-total').innerText = total;
-        document.getElementById('ticket-pdf-btn').href = pdfUrl;
-        document.getElementById('modal-eticket').classList.remove('hidden');
+        bukaModalDetailTerkonfirmasi(gor, pemesan, email, '-', court, jadwal, '', total, booking, code);
     }
 
     function tutupModalETicket() {
-        document.getElementById('modal-eticket').classList.add('hidden');
+        tutupModalDetailTerkonfirmasi();
     }
 
     // Modal Ulasan

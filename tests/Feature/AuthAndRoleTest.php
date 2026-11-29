@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\VerifikasiDuaLangkahMail;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\CloudinaryService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
@@ -85,23 +87,24 @@ class AuthAndRoleTest extends TestCase
     }
 
     /**
-     * Pendaftaran penyewa baru berhasil, role penyewa, dan tercatat di audit_log.
+     * Pendaftaran penyewa baru dengan verifikasi 2-langkah (Email & Nomor HP) dan tercatat di audit_log.
      */
     public function test_register_creates_new_penyewa_and_logs_audit(): void
     {
         $uniqueEmail = 'user.baru.' . time() . '@example.com';
+        $uniquePhone = '0812' . rand(10000000, 99999999);
 
         $response = $this->post(route('register.post'), [
             'form_type' => 'register',
             'nama' => 'Penyewa Pengujian',
             'email' => $uniqueEmail,
-            'no_hp' => '081234567899',
+            'no_hp' => $uniquePhone,
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'setuju' => '1',
         ]);
 
-        $response->assertRedirect(route('beranda'));
+        $response->assertRedirect(route('auth.verifikasi'));
 
         $this->assertDatabaseHas('users', [
             'email' => $uniqueEmail,
@@ -110,13 +113,29 @@ class AuthAndRoleTest extends TestCase
         ]);
 
         $user = User::where('email', $uniqueEmail)->first();
-        $this->assertAuthenticatedAs($user);
+        $this->assertNotNull($user->email_otp);
+        $this->assertNotNull($user->phone_otp);
 
         $this->assertDatabaseHas('audit_log', [
             'user_id' => $user->id,
             'role' => User::ROLE_PENYEWA,
-            'aksi' => 'REGISTER',
+            'aksi' => 'REGISTER_2_LANGKAH',
         ]);
+
+        // Verifikasi 2-langkah OTP
+        $responseOtp = $this->withSession(['pending_verification_user_id' => $user->id])
+            ->post(route('auth.verifikasi.post'), [
+                'email_otp' => $user->email_otp,
+                'phone_otp' => $user->phone_otp,
+            ]);
+
+        $responseOtp->assertRedirect(route('beranda'));
+        $this->assertAuthenticatedAs($user);
+
+        $userFresh = $user->fresh();
+        $this->assertNotNull($userFresh->email_verified_at);
+        $this->assertNotNull($userFresh->phone_verified_at);
+        $this->assertTrue($userFresh->isFullyVerified());
     }
 
     /**
@@ -240,5 +259,101 @@ class AuthAndRoleTest extends TestCase
 
         $this->assertNotEmpty($url);
         $this->assertStringContainsString('storage/uploads/venues', $url);
+    }
+
+    /**
+     * Nomor telepon tidak terkunci jika pendaftar sebelumnya belum selesai verifikasi 2 langkah.
+     */
+    public function test_unverified_phone_number_is_not_locked_for_new_registration(): void
+    {
+        Mail::fake();
+
+        $sharedPhone = '081299887766';
+        $email1 = 'unverified_first_' . time() . '@test.com';
+        $email2 = 'verified_second_' . time() . '@test.com';
+
+        // Registrasi pertama dengan nomor HP $sharedPhone tapi proses verifikasi OTP tidak diselesaikan
+        $res1 = $this->post(route('register.post'), [
+            'nama' => 'Pendaftar Gagal 1',
+            'email' => $email1,
+            'no_hp' => $sharedPhone,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'setuju' => '1',
+        ]);
+        $res1->assertRedirect(route('auth.verifikasi'));
+
+        $user1 = User::where('email', $email1)->first();
+        $this->assertNotNull($user1);
+        $this->assertFalse($user1->isFullyVerified());
+
+        // Registrasi kedua menggunakan email berbeda dengan nomor HP yang SAMA
+        $res2 = $this->post(route('register.post'), [
+            'nama' => 'Pendaftar Baru 2',
+            'email' => $email2,
+            'no_hp' => $sharedPhone,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'setuju' => '1',
+        ]);
+        $res2->assertRedirect(route('auth.verifikasi'));
+
+        // Akun lama yang belum terverifikasi dibersihkan, dan akun baru berhasil memegang nomor HP tersebut
+        $this->assertDatabaseMissing('users', ['id' => $user1->id]);
+        $this->assertDatabaseHas('users', [
+            'email' => $email2,
+            'no_hp' => $sharedPhone,
+        ]);
+
+        $this->assertDatabaseHas('audit_log', [
+            'aksi' => 'CLEANUP_UNVERIFIED_REGISTRATION',
+        ]);
+    }
+
+    /**
+     * Pengiriman & kirim ulang OTP email memicu mailer, mencatat audit log, dan memberi umpan balik UI.
+     */
+    public function test_pengiriman_dan_resend_otp_mencatat_audit_log_dan_memberi_feedback_ke_ui(): void
+    {
+        Mail::fake();
+
+        $email = 'otp_user_' . time() . '@test.com';
+        $phone = '081377889900';
+
+        $resReg = $this->post(route('register.post'), [
+            'nama' => 'Penyewa Uji OTP',
+            'email' => $email,
+            'no_hp' => $phone,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'setuju' => '1',
+        ]);
+        $resReg->assertRedirect(route('auth.verifikasi'));
+        $resReg->assertSessionHas('success');
+
+        Mail::assertSent(VerifikasiDuaLangkahMail::class, function ($mail) use ($email) {
+            return $mail->hasTo($email);
+        });
+
+        $this->assertDatabaseHas('audit_log', [
+            'aksi' => 'EMAIL_OTP_TERKIRIM',
+        ]);
+
+        $user = User::where('email', $email)->first();
+        $this->assertNotNull($user);
+
+        // Uji tombol Kirim Ulang OTP
+        $resResend = $this->post(route('auth.verifikasi.resend'));
+        $resResend->assertRedirect();
+        $resResend->assertSessionHas('success');
+
+        $this->assertDatabaseHas('audit_log', [
+            'aksi' => 'RESEND_OTP_SUKSES',
+        ]);
+
+        // Halaman /verifikasi dapat dirender dengan alert success
+        $resPage = $this->get(route('auth.verifikasi'));
+        $resPage->assertStatus(200);
+        $resPage->assertSee('Verifikasi Pendaftaran');
     }
 }

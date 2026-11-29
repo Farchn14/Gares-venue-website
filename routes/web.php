@@ -31,6 +31,11 @@ Route::middleware('guest')->group(function () {
     Route::get('/auth/{provider}/callback', [AuthController::class, 'handleProviderCallback'])->name('oauth.callback');
 });
 
+// Verifikasi 2-Langkah (Email & No. HP) — Dapat diakses saat registrasi baru maupun saat penyewa login yang belum terverifikasi penuh
+Route::get('/verifikasi', [AuthController::class, 'showVerifikasi'])->name('auth.verifikasi');
+Route::post('/verifikasi', [AuthController::class, 'verifikasiOtp'])->name('auth.verifikasi.post');
+Route::post('/verifikasi/resend', [AuthController::class, 'resendOtp'])->name('auth.verifikasi.resend');
+
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 
 // =========================================================
@@ -94,6 +99,9 @@ Route::prefix('petugas')->name('petugas.')->middleware(['auth', 'role:petugas'])
     // 3.3 Scan E-Ticket & Validasi Kamera / Manual
     Route::get('/scan', [PetugasController::class, 'scan'])->name('scan');
     Route::post('/scan/verifikasi', [PetugasController::class, 'verifikasiTiket'])->name('scan.verifikasi');
+
+    // 3.4 Notifikasi Ringan Real-Time Petugas
+    Route::get('/notifikasi/ringan', [PetugasController::class, 'getNotifikasiRingan'])->name('notifikasi.ringan');
 });
 
 // =========================================================
