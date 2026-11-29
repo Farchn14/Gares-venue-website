@@ -1,0 +1,99 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    
+    /* Garés Color Palette */
+    --color-sky-blue: #2C99D6;
+    --color-sky-blue-hover: #2284bc;
+    --color-sky-blue-dark: #1b6d9d;
+    --color-sky-blue-light: #eaf5fc;
+    --color-sky-blue-subtle: #f0f8fd;
+
+    --color-cloud-white: #F8FAFC;
+    --color-cloud-white-dark: #F1F5F9;
+
+    --color-scarlet-red: #EB2F33;
+    --color-scarlet-red-hover: #cf2327;
+    --color-scarlet-red-light: #feecec;
+}
+
+/* Glassmorphism System Garés */
+.glass-effect {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+.glass-card {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(226, 232, 240, 0.85);
+    box-shadow: 0 4px 20px -2px rgba(44, 153, 214, 0.05);
+}
+
+.glass-header {
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.glass-nav {
+    background: rgba(255, 255, 255, 0.90);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 0 1px 1px rgba(44, 153, 214, 0.12);
+}
+
+.glass-input {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid #E2E8F0;
+    transition: all 0.2s ease-in-out;
+}
+
+.glass-input:focus {
+    background: #FFFFFF;
+    border-color: #2C99D6;
+    box-shadow: 0 0 0 3px rgba(44, 153, 214, 0.15);
+    outline: none;
+}
+
+/* Transisi halus navbar mengambang & Dock Handle */
+.floating-navbar-container {
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+.floating-navbar-hidden {
+    transform: translateY(120px) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.navbar-dock-handle {
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+.navbar-dock-handle.dock-hidden {
+    transform: translate(-50%, 150%) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* Transisi Split Screen Auth Slider */
+.auth-slider-panel {
+    transition: transform 0.65s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.auth-form-panel {
+    transition: opacity 0.4s ease, transform 0.5s ease;
+}

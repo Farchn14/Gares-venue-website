@@ -1,0 +1,938 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AuditLog;
+use App\Models\Booking;
+use App\Models\JenisLapangan;
+use App\Models\Lapangan;
+use App\Models\Tarif;
+use App\Models\User;
+use App\Services\PaymentGatewayService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class PenyewaController extends Controller
+{
+    protected PaymentGatewayService $paymentService;
+
+    public function __construct(PaymentGatewayService $paymentService)
+    {
+        $this->paymentService = $paymentService;
+    }
+
+    /**
+     * Halaman Beranda Penyewa.
+     */
+    public function beranda()
+    {
+        $jenisList = JenisLapangan::withCount('lapangan')->get();
+        $kotaList = Lapangan::where('status', Lapangan::STATUS_AKTIF)
+            ->distinct()
+            ->pluck('kota')
+            ->filter();
+
+        // Konfigurasi reCAPTCHA & Fallback Challenge Anti-Bot
+        $recaptchaSiteKey = config('services.recaptcha.site_key');
+        $recaptchaSecret = config('services.recaptcha.secret_key');
+        $useRecaptcha = !empty($recaptchaSiteKey) && !empty($recaptchaSecret);
+
+        // Fallback server-side verification: challenge matematika sederhana
+        $num1 = rand(3, 9);
+        $num2 = rand(2, 8);
+        $captchaChallenge = "{$num1} + {$num2}";
+        session(['captcha_solution' => ($num1 + $num2)]);
+
+        return view('penyewa.beranda', compact(
+            'jenisList',
+            'kotaList',
+            'useRecaptcha',
+            'recaptchaSiteKey',
+            'captchaChallenge'
+        ));
+    }
+
+    /**
+     * Form Pengaduan / Keluhan pada Beranda dengan Verifikasi Anti-Bot.
+     */
+    public function kirimKeluhan(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama_kontak' => ['nullable', 'string', 'max:120'],
+            'kategori_masalah' => ['required', 'string', 'max:100'],
+            'deskripsi_masalah' => ['required', 'string', 'max:1000'],
+        ], [
+            'kategori_masalah.required' => 'Kategori masalah wajib dipilih.',
+            'deskripsi_masalah.required' => 'Deskripsi masalah wajib diisi.',
+        ]);
+
+        $recaptchaSecret = config('services.recaptcha.secret_key');
+        $useRecaptcha = !empty(config('services.recaptcha.site_key')) && !empty($recaptchaSecret);
+
+        if ($useRecaptcha) {
+            $recaptchaResponse = $request->input('g-recaptcha-response');
+            if (empty($recaptchaResponse)) {
+                return back()->withInput()->withErrors(['robot_check' => 'Harap selesaikan verifikasi reCAPTCHA "Saya bukan robot".']);
+            }
+
+            try {
+                $verify = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
+                    'secret' => $recaptchaSecret,
+                    'response' => $recaptchaResponse,
+                    'remoteip' => $request->ip(),
+                ]);
+
+                if (!$verify->json('success')) {
+                    return back()->withInput()->withErrors(['robot_check' => 'Verifikasi reCAPTCHA tidak valid. Silakan coba kembali.']);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('reCAPTCHA verification exception: ' . $e->getMessage());
+            }
+        } else {
+            // Fallback server-side anti-bot verification
+            $robotCheck = $request->input('robot_check');
+            if (!$robotCheck) {
+                return back()->withInput()->withErrors(['robot_check' => 'Harap centang verifikasi "Saya bukan robot" untuk keamanan.']);
+            }
+
+            $userAnswer = $request->input('captcha_answer');
+            $expectedAnswer = session('captcha_solution');
+            if ($expectedAnswer !== null && (int) $userAnswer !== (int) $expectedAnswer) {
+                return back()->withInput()->withErrors(['captcha_answer' => 'Jawaban verifikasi anti-bot tidak tepat. Silakan coba hitung kembali.']);
+            }
+        }
+
+        $userId = Auth::id();
+        $userRole = Auth::user()?->role ?? 'penyewa';
+        $kontak = $validated['nama_kontak'] ?: (Auth::user()?->nama ?? 'Pengguna Anonim');
+
+        // Catat pengaduan ke audit_log
+        AuditLog::catat(
+            $userId,
+            $userRole,
+            'LAPORAN_MASALAH',
+            "Pengaduan [{$validated['kategori_masalah']}]: {$validated['deskripsi_masalah']} (Kontak: {$kontak})",
+            $request->ip()
+        );
+
+        return back()->with('success', 'Laporan atau keluhan Anda berhasil terkirim. Tim Garés akan segera menindaklanjutinya!');
+    }
+
+    /**
+     * Katalog Lapangan dengan Filter & Pop-up Urutkan/Harga.
+     */
+    public function katalog(Request $request)
+    {
+        $query = Lapangan::with(['jenisLapangan', 'tarif'])
+            ->where('status', Lapangan::STATUS_AKTIF);
+
+        // Filter Cabang Olahraga
+        if ($request->filled('kategori')) {
+            $query->where('jenis_lapangan_id', $request->kategori);
+        }
+
+        // Filter Kota
+        if ($request->filled('kota')) {
+            $query->where('kota', $request->kota);
+        }
+
+        // Pencarian Nama GOR, Court, atau Kota
+        if ($request->filled('cari')) {
+            $cari = $request->cari;
+            $query->where(function ($q) use ($cari) {
+                $q->where('nama_gor', 'like', "%{$cari}%")
+                  ->orWhere('nama_court', 'like', "%{$cari}%")
+                  ->orWhere('kota', 'like', "%{$cari}%");
+            });
+        }
+
+        // Filter Rentang Harga Min / Max
+        if ($request->filled('harga_min') || $request->filled('harga_max')) {
+            $hargaMin = (float) ($request->harga_min ?: 0);
+            $hargaMax = (float) ($request->harga_max ?: 999999999);
+
+            $query->whereHas('tarif', function ($t) use ($hargaMin, $hargaMax) {
+                $t->whereBetween('harga', [$hargaMin, $hargaMax]);
+            });
+        }
+
+        // Urutkan (Sorting)
+        $sort = $request->input('sort', 'populer');
+        if ($sort === 'harga_asc') {
+            // Sortir harga termurah
+            $query->withMin('tarif', 'harga')->orderBy('tarif_min_harga', 'asc');
+        } elseif ($sort === 'harga_desc') {
+            // Sortir harga tertinggi
+            $query->withMax('tarif', 'harga')->orderBy('tarif_max_harga', 'desc');
+        } else {
+            // Default populer / terbaru
+            $query->latest('id');
+        }
+
+        $lapanganList = $query->paginate(9)->withQueryString();
+        $jenisList = JenisLapangan::all();
+        $kotaList = Lapangan::where('status', Lapangan::STATUS_AKTIF)
+            ->distinct()
+            ->pluck('kota')
+            ->filter();
+
+        return view('penyewa.lapangan', compact('lapanganList', 'jenisList', 'kotaList', 'sort'));
+    }
+
+    /**
+     * Detail Lapangan & Pilihan Jadwal Slot.
+     */
+    public function detail(Request $request, Lapangan $lapangan)
+    {
+        $lapangan->load(['jenisLapangan', 'tarif']);
+
+        // Ambil court lain yang berada dalam satu GOR yang sama (Multi-Court per GOR)
+        $gorCourts = Lapangan::with(['jenisLapangan', 'tarif'])
+            ->where('gor_kode', $lapangan->gor_kode)
+            ->get();
+
+        // Tanggal yang dipilih (default hari ini)
+        $selectedDate = $request->query('tanggal', Carbon::today()->toDateString());
+        $carbonDate = Carbon::parse($selectedDate);
+
+        // Ambil ulasan dari booking yang selesai pada court/GOR ini
+        $gorCourtIds = $gorCourts->pluck('id');
+        $ulasanQuery = Booking::whereIn('lapangan_id', $gorCourtIds)->whereNotNull('rating');
+        $totalUlasan = (clone $ulasanQuery)->count();
+        $avgRating = $totalUlasan > 0 ? round((float) (clone $ulasanQuery)->avg('rating'), 1) : 4.9;
+        $ulasanList = (clone $ulasanQuery)->with('lapangan')->latest('scanned_at')->take(8)->get();
+
+        // Generate deretan 8 hari untuk selector tanggal
+        $dateDays = [];
+        $startDate = Carbon::today();
+        for ($i = 0; $i < 8; $i++) {
+            $dateDays[] = $startDate->copy()->addDays($i);
+        }
+
+        // Hitung slot ketersediaan untuk masing-masing court di GOR ini pada tanggal tersebut
+        $courtSlotsData = [];
+        foreach ($gorCourts as $court) {
+            $courtSlotsData[$court->id] = $this->generateSlotsForCourt($court, $carbonDate);
+        }
+
+        return view('penyewa.detail-lapangan', compact(
+            'lapangan',
+            'gorCourts',
+            'selectedDate',
+            'dateDays',
+            'courtSlotsData',
+            'ulasanList',
+            'avgRating',
+            'totalUlasan'
+        ));
+    }
+
+    /**
+     * Endpoint API JSON untuk Memperbarui Slot Court Secara Asinkron (Tanpa Reload Halaman).
+     */
+    public function getSlotsJson(Request $request, Lapangan $lapangan)
+    {
+        $selectedDate = $request->query('tanggal', Carbon::today()->toDateString());
+        try {
+            $carbonDate = Carbon::parse($selectedDate);
+        } catch (\Exception $e) {
+            $carbonDate = Carbon::today();
+            $selectedDate = $carbonDate->toDateString();
+        }
+
+        $gorCourts = Lapangan::with(['jenisLapangan', 'tarif'])
+            ->where('gor_kode', $lapangan->gor_kode)
+            ->get();
+
+        $courtsData = [];
+        foreach ($gorCourts as $court) {
+            $slotsData = $this->generateSlotsForCourt($court, $carbonDate);
+            $courtsData[] = [
+                'id' => $court->id,
+                'nama_court' => $court->nama_court,
+                'jenis_nama' => $court->jenisLapangan->nama ?? 'Olahraga',
+                'tipe_area' => $court->tipe_area,
+                'jenis_lantai' => $court->jenis_lantai ?? 'Standar',
+                'luas_court' => $court->luas_court ?? '18m x 36m',
+                'foto_court' => $court->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80',
+                'status' => $court->status,
+                'is_maintenance' => ($court->status === Lapangan::STATUS_MAINTENANCE),
+                'is_nonaktif' => ($court->status === Lapangan::STATUS_NONAKTIF),
+                'tersedia_count' => $slotsData['tersedia_count'],
+                'total_count' => $slotsData['total_count'],
+                'slots' => array_map(function ($s) {
+                    return [
+                        'slot_str' => $s['slot_str'],
+                        'jam_mulai' => $s['jam_mulai'],
+                        'jam_selesai' => $s['jam_selesai'],
+                        'is_booked' => $s['is_booked'],
+                        'is_malam' => $s['is_malam'],
+                        'harga' => $s['harga'],
+                        'harga_formatted' => number_format($s['harga'], 0, ',', '.'),
+                    ];
+                }, $slotsData['slots']),
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'tanggal' => $selectedDate,
+            'tanggal_formatted' => $carbonDate->locale('id')->isoFormat('dddd, D MMMM Y'),
+            'courts' => $courtsData,
+        ]);
+    }
+
+    /**
+     * Halaman Semua Ulasan Pengguna untuk Lapangan / GOR Tertentu.
+     */
+    public function semuaUlasan(Request $request, Lapangan $lapangan)
+    {
+        $lapangan->load(['jenisLapangan']);
+
+        $gorCourts = Lapangan::where('gor_kode', $lapangan->gor_kode)->get();
+        $gorCourtIds = $gorCourts->pluck('id');
+
+        $baseQuery = Booking::whereIn('lapangan_id', $gorCourtIds)->whereNotNull('rating');
+
+        // Statistik Rating Keseluruhan
+        $totalUlasan = (clone $baseQuery)->count();
+        $avgRating = $totalUlasan > 0 ? round((float) (clone $baseQuery)->avg('rating'), 1) : 4.9;
+
+        // Distribusi Bintang 1-5
+        $starCounts = [];
+        for ($i = 5; $i >= 1; $i--) {
+            $starCounts[$i] = (clone $baseQuery)->whereRaw('ROUND(rating) = ?', [$i])->count();
+        }
+
+        // Filter Spesifik Court
+        $query = (clone $baseQuery)->with('lapangan');
+        if ($request->filled('court_id')) {
+            $query->where('lapangan_id', $request->court_id);
+        }
+
+        // Filter Spesifik Rating Bintang (1 - 5)
+        if ($request->filled('bintang')) {
+            $bintang = (int) $request->bintang;
+            if ($bintang >= 1 && $bintang <= 5) {
+                $query->whereRaw('ROUND(rating) = ?', [$bintang]);
+            }
+        }
+
+        $ulasanList = $query->latest('scanned_at')->paginate(10)->withQueryString();
+
+        return view('penyewa.ulasan', compact(
+            'lapangan',
+            'gorCourts',
+            'totalUlasan',
+            'avgRating',
+            'starCounts',
+            'ulasanList'
+        ));
+    }
+
+    /**
+     * Tambah sesi slot ke Keranjang.
+     */
+    public function tambahKeranjang(Request $request): RedirectResponse
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login')->with('info', 'Silakan masuk terlebih dahulu untuk menambahkan jadwal ke keranjang.');
+        }
+
+        $request->validate([
+            'lapangan_id' => ['required', 'exists:lapangan,id'],
+            'tanggal' => ['required', 'date'],
+            'slots' => ['required', 'array', 'min:1'],
+        ]);
+
+        $lapangan = Lapangan::findOrFail($request->lapangan_id);
+        $user = Auth::user();
+
+        // Cek anti-bentrok jadwal untuk tiap slot
+        foreach ($request->slots as $slotStr) {
+            [$jamMulai, $jamSelesai] = explode('-', $slotStr);
+            $jamMulai = trim($jamMulai);
+            $jamSelesai = trim($jamSelesai);
+
+            if ($this->isSlotBooked($lapangan->id, $request->tanggal, $jamMulai, $jamSelesai)) {
+                return back()->with('error', "Maaf, slot {$jamMulai} - {$jamSelesai} sudah terisi atau dipesan orang lain.");
+            }
+
+            $harga = $lapangan->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
+
+            Booking::create([
+                'kode_booking' => 'GRS-CRT-' . strtoupper(Str::random(8)),
+                'kode_e_ticket' => null,
+                'user_id' => $user->id,
+                'petugas_id' => null,
+                'lapangan_id' => $lapangan->id,
+                'tipe_booking' => Booking::TIPE_ONLINE,
+                'nama_pemesan' => $user->nama,
+                'email_pemesan' => $user->email,
+                'no_hp_pemesan' => $user->no_hp,
+                'tanggal' => $request->tanggal,
+                'jam_mulai' => $jamMulai . ':00',
+                'jam_selesai' => $jamSelesai . ':00',
+                'total_harga' => $harga,
+                'status_bayar' => Booking::STATUS_BAYAR_KERANJANG,
+                'status_booking' => Booking::STATUS_DRAFT,
+            ]);
+        }
+
+        return redirect()->route('pesanan.index', ['tab' => 'keranjang'])
+            ->with('success', 'Jadwal lapangan berhasil dimasukkan ke keranjang!');
+    }
+
+    /**
+     * Pesan Langsung (langsung ke halaman proses payment).
+     */
+    public function pesanLangsung(Request $request): RedirectResponse
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login')->with('info', 'Silakan masuk untuk melanjutkan pemesanan langsung.');
+        }
+
+        $request->validate([
+            'lapangan_id' => ['required', 'exists:lapangan,id'],
+            'tanggal' => ['required', 'date'],
+            'slots' => ['required', 'array', 'min:1'],
+        ]);
+
+        $lapangan = Lapangan::findOrFail($request->lapangan_id);
+        $user = Auth::user();
+        $createdBookingIds = [];
+
+        foreach ($request->slots as $slotStr) {
+            [$jamMulai, $jamSelesai] = explode('-', $slotStr);
+            $jamMulai = trim($jamMulai);
+            $jamSelesai = trim($jamSelesai);
+
+            if ($this->isSlotBooked($lapangan->id, $request->tanggal, $jamMulai, $jamSelesai)) {
+                return back()->with('error', "Slot {$jamMulai} - {$jamSelesai} sudah dipesan orang lain. Silakan pilih slot lainnya.");
+            }
+
+            $harga = $lapangan->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
+
+            $booking = Booking::create([
+                'kode_booking' => 'GRS-' . date('Ymd') . '-' . strtoupper(Str::random(5)),
+                'kode_e_ticket' => null,
+                'user_id' => $user->id,
+                'petugas_id' => null,
+                'lapangan_id' => $lapangan->id,
+                'tipe_booking' => Booking::TIPE_ONLINE,
+                'nama_pemesan' => $user->nama,
+                'email_pemesan' => $user->email,
+                'no_hp_pemesan' => $user->no_hp,
+                'tanggal' => $request->tanggal,
+                'jam_mulai' => $jamMulai . ':00',
+                'jam_selesai' => $jamSelesai . ':00',
+                'total_harga' => $harga,
+                'status_bayar' => Booking::STATUS_BAYAR_BELUM,
+                'status_booking' => Booking::STATUS_MENUNGGU,
+                'batas_reject_at' => Carbon::now()->addHours(2),
+            ]);
+
+            $createdBookingIds[] = $booking->id;
+        }
+
+        return redirect()->route('pembayaran.proses', ['booking_ids' => implode(',', $createdBookingIds)]);
+    }
+
+    /**
+     * Halaman Pesanan (3 Tab: Keranjang, Pesanan, Riwayat) - Tanpa Footer ($hideFooter = true).
+     */
+    public function pesanan(Request $request)
+    {
+        $userId = Auth::id();
+        $activeTab = $request->query('tab', 'keranjang');
+
+        // Otomatis cek dan update tiket yang hangus (melewati hari H tanpa scan)
+        if ($userId) {
+            Booking::where('user_id', $userId)
+                ->where('status_booking', Booking::STATUS_TERKONFIRMASI)
+                ->where('tanggal', '<', Carbon::today()->toDateString())
+                ->whereNull('scanned_at')
+                ->update(['status_booking' => Booking::STATUS_HANGUS]);
+        }
+
+        // 1. Data Tab Keranjang
+        $keranjangItems = $userId ? Booking::with('lapangan')
+            ->where('user_id', $userId)
+            ->where('status_bayar', Booking::STATUS_BAYAR_KERANJANG)
+            ->latest('id')
+            ->get() : collect();
+
+        // 2. Data Tab Pesanan Aktif (Menunggu Bayar & Terkonfirmasi)
+        $pesananItems = $userId ? Booking::with(['lapangan', 'petugas'])
+            ->where('user_id', $userId)
+            ->whereIn('status_booking', [Booking::STATUS_MENUNGGU, Booking::STATUS_TERKONFIRMASI])
+            ->latest('tanggal')
+            ->get() : collect();
+
+        // 3. Data Tab Riwayat (Selesai, Dibatalkan, Hangus)
+        $riwayatItems = $userId ? Booking::with('lapangan')
+            ->where('user_id', $userId)
+            ->whereIn('status_booking', [Booking::STATUS_SELESAI, Booking::STATUS_DIBATALKAN, Booking::STATUS_HANGUS])
+            ->latest('tanggal')
+            ->get() : collect();
+
+        $hideFooter = true; // Sesuai aturan keras AGENTS.md: halaman pesanan tidak menampilkan footer
+
+        return view('penyewa.pesanan', compact(
+            'activeTab',
+            'keranjangItems',
+            'pesananItems',
+            'riwayatItems',
+            'hideFooter'
+        ));
+    }
+
+    /**
+     * Hapus satu item di Keranjang.
+     */
+    public function hapusKeranjang(Booking $booking): RedirectResponse
+    {
+        if ($booking->user_id === Auth::id() && $booking->status_bayar === Booking::STATUS_BAYAR_KERANJANG) {
+            $booking->delete();
+            return back()->with('success', 'Item berhasil dihapus dari keranjang.');
+        }
+        return back()->with('error', 'Item tidak valid untuk dihapus.');
+    }
+
+    /**
+     * Hapus item terpilih di Keranjang secara massal.
+     */
+    public function hapusKeranjangMassal(Request $request): RedirectResponse
+    {
+        $ids = $request->input('selected_ids', []);
+        if (!empty($ids)) {
+            Booking::where('user_id', Auth::id())
+                ->where('status_bayar', Booking::STATUS_BAYAR_KERANJANG)
+                ->whereIn('id', $ids)
+                ->delete();
+
+            return back()->with('success', count($ids) . ' item berhasil dihapus dari keranjang.');
+        }
+        return back()->with('warning', 'Tidak ada item terpilih.');
+    }
+
+    /**
+     * Hapus item terpilih di Riwayat secara massal.
+     */
+    public function hapusRiwayatMassal(Request $request): RedirectResponse
+    {
+        $ids = $request->input('selected_ids', []);
+        if (!empty($ids)) {
+            Booking::where('user_id', Auth::id())
+                ->whereIn('status_booking', [Booking::STATUS_SELESAI, Booking::STATUS_DIBATALKAN, Booking::STATUS_HANGUS])
+                ->whereIn('id', $ids)
+                ->delete();
+
+            return back()->with('success', count($ids) . ' data riwayat berhasil dihapus.');
+        }
+        return back()->with('warning', 'Tidak ada riwayat terpilih.');
+    }
+
+    /**
+     * Reject / Batalkan Pesanan oleh Penyewa.
+     */
+    public function rejectPesanan(Booking $booking, Request $request): RedirectResponse
+    {
+        if ($booking->user_id !== Auth::id()) {
+            return back()->with('error', 'Anda tidak memiliki hak atas pesanan ini.');
+        }
+
+        // Cek syarat reject: status terkonfirmasi, belum pernah di-scan, dan dalam batas waktu
+        if ($booking->scanned_at !== null) {
+            return back()->with('error', 'Tiket sudah pernah di-scan di venue dan tidak dapat dibatalkan.');
+        }
+
+        if ($booking->batas_reject_at && Carbon::now()->greaterThan($booking->batas_reject_at)) {
+            return back()->with('error', 'Batas waktu pembatalan pesanan telah berakhir.');
+        }
+
+        $booking->update([
+            'status_booking' => Booking::STATUS_DIBATALKAN,
+            'status_bayar' => Booking::STATUS_BAYAR_REFUND,
+            'catatan' => 'Dibatalkan oleh penyewa sebelum batas waktu berakhir.',
+        ]);
+
+        AuditLog::catat(
+            Auth::id(),
+            User::ROLE_PENYEWA,
+            'REJECT_PESANAN',
+            "Penyewa membatalkan pesanan kode {$booking->kode_booking} (Refund diproses).",
+            $request->ip()
+        );
+
+        return back()->with('success', 'Pesanan berhasil dibatalkan. Pengembalian dana akan diproses.');
+    }
+
+    /**
+     * Berikan Ulasan & Rating untuk Booking Selesai.
+     */
+    public function kirimUlasan(Booking $booking, Request $request): RedirectResponse
+    {
+        if ($booking->user_id !== Auth::id() || $booking->status_booking !== Booking::STATUS_SELESAI) {
+            return back()->with('error', 'Ulasan hanya dapat diberikan untuk pesanan yang telah selesai.');
+        }
+
+        $validated = $request->validate([
+            'rating' => ['required', 'integer', 'between:1,5'],
+            'ulasan' => ['required', 'string', 'max:500'],
+        ]);
+
+        $booking->update($validated);
+
+        return back()->with('success', 'Terima kasih atas ulasan dan rating yang Anda berikan!');
+    }
+
+    /**
+     * Halaman Proses Payment (Simulasi Sandbox & Siap Midtrans).
+     */
+    public function prosesPayment(Request $request)
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login')->with('info', 'Silakan masuk terlebih dahulu untuk melanjutkan pembayaran.');
+        }
+
+        // Ambil booking_ids dari query parameter atau form
+        $bookingIdsStr = $request->input('booking_ids');
+        if (!$bookingIdsStr) {
+            return redirect()->route('pesanan.index', ['tab' => 'keranjang'])
+                ->with('warning', 'Pilih item jadwal yang ingin dibayar.');
+        }
+
+        $bookingIds = is_array($bookingIdsStr) ? $bookingIdsStr : explode(',', $bookingIdsStr);
+
+        $bookings = Booking::with('lapangan')
+            ->where('user_id', Auth::id())
+            ->whereIn('id', $bookingIds)
+            ->whereIn('status_bayar', [Booking::STATUS_BAYAR_KERANJANG, Booking::STATUS_BAYAR_BELUM])
+            ->get();
+
+        if ($bookings->isEmpty()) {
+            return redirect()->route('pesanan.index', ['tab' => 'keranjang'])
+                ->with('error', 'Jadwal yang dipilih sudah tidak valid atau sudah dibayar.');
+        }
+
+        $totalBayar = $bookings->sum('total_harga');
+        $metodeTerpilih = $request->query('metode', 'qris');
+
+        // Panggil service pembayaran
+        $transaction = $this->paymentService->createPaymentTransaction(
+            $bookings,
+            $metodeTerpilih,
+            Auth::user()->nama,
+            Auth::user()->email
+        );
+
+        $isSimulation = $this->paymentService->isSimulation();
+
+        return view('penyewa.pembayaran', compact(
+            'bookings',
+            'totalBayar',
+            'metodeTerpilih',
+            'transaction',
+            'isSimulation',
+            'bookingIdsStr'
+        ));
+    }
+
+    /**
+     * Konfirmasi Pembayaran Berhasil (Simulasi atau Real).
+     */
+    public function konfirmasiPayment(Request $request): RedirectResponse
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login');
+        }
+
+        $request->validate([
+            'booking_ids' => ['required'],
+            'metode_pembayaran' => ['required', 'string'],
+        ]);
+
+        $bookingIds = is_array($request->booking_ids) ? $request->booking_ids : explode(',', $request->booking_ids);
+
+        $bookings = Booking::with('lapangan')
+            ->where('user_id', Auth::id())
+            ->whereIn('id', $bookingIds)
+            ->get();
+
+        if ($bookings->isEmpty()) {
+            return redirect()->route('pesanan.index')->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        // Cek validasi anti-bentrok jadwal sebelum mengonfirmasi lunas
+        foreach ($bookings as $b) {
+            $isConflict = Booking::where('lapangan_id', $b->lapangan_id)
+                ->where('tanggal', $b->tanggal)
+                ->whereNotIn('id', $bookingIds)
+                ->whereIn('status_booking', [Booking::STATUS_MENUNGGU, Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI])
+                ->where(function ($q) use ($b) {
+                    $q->where('jam_mulai', '<', $b->jam_selesai)
+                      ->where('jam_selesai', '>', $b->jam_mulai);
+                })
+                ->exists();
+
+            if ($isConflict) {
+                return redirect()->route('pesanan.index', ['tab' => 'keranjang'])
+                    ->with('error', "Terjadi bentrok jadwal pada court {$b->lapangan->nama_court} di jam {$b->jam_mulai}. Jadwal telah terisi.");
+            }
+        }
+
+        // Konfirmasi lunas & set status menunggu konfirmasi petugas
+        DB::transaction(function () use ($bookings, $request) {
+            foreach ($bookings as $booking) {
+                $gorKode = $booking->lapangan->gor_kode ?? 'GOR';
+                $eTicketCode = 'ETK-' . $gorKode . '-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+
+                // Batas reject: 2 jam sebelum jam sesi dimulai pada hari H
+                $sesiStart = Carbon::parse($booking->tanggal->format('Y-m-d') . ' ' . $booking->jam_mulai);
+                $batasReject = $sesiStart->copy()->subHours(2);
+                if ($batasReject->isPast()) {
+                    $batasReject = Carbon::now()->addHours(2);
+                }
+
+                $booking->update([
+                    'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+                    'status_booking' => Booking::STATUS_MENUNGGU,
+                    'metode_pembayaran' => $request->metode_pembayaran,
+                    'kode_e_ticket' => $eTicketCode,
+                    'batas_reject_at' => $batasReject,
+                ]);
+
+                AuditLog::catat(
+                    Auth::id(),
+                    User::ROLE_PENYEWA,
+                    'PEMBAYARAN_BERHASIL',
+                    "Pembayaran reservasi {$booking->kode_booking} (Rp " . number_format($booking->total_harga, 0, ',', '.') . ") via {$request->metode_pembayaran} berhasil. Menunggu konfirmasi petugas.",
+                    $request->ip()
+                );
+            }
+        });
+
+        return redirect()->route('pesanan.index', ['tab' => 'pesanan'])
+            ->with('success', 'Pembayaran berhasil dikonfirmasi! Pesanan Anda sedang diproses dan menunggu konfirmasi petugas venue.');
+    }
+
+    /**
+     * Cetak / Unduh E-Ticket dalam format PDF resmi.
+     */
+    public function unduhETicketPdf(Booking $booking)
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login');
+        }
+
+        // Validasi hak akses: pemilik booking, atau admin/petugas
+        $user = Auth::user();
+        if ($booking->user_id !== $user->id && !$user->isAdmin() && !$user->isPetugas()) {
+            abort(403, 'Anda tidak memiliki hak akses atas E-Ticket ini.');
+        }
+
+        // E-Ticket hanya tersedia bila pesanan telah dikonfirmasi petugas atau selesai
+        if ($booking->status_booking !== Booking::STATUS_TERKONFIRMASI && $booking->status_booking !== Booking::STATUS_SELESAI) {
+            return back()->with('warning', 'E-Ticket resmi baru tersedia dan dapat diunduh setelah pesanan dikonfirmasi oleh petugas venue.');
+        }
+
+        $booking->load(['lapangan.jenisLapangan', 'user', 'petugas']);
+
+        $pdf = Pdf::loadView('penyewa.e-ticket-pdf', compact('booking'))
+            ->setPaper('a4', 'portrait');
+
+        $fileName = 'E-Ticket-' . ($booking->kode_e_ticket ?: $booking->kode_booking) . '.pdf';
+
+        if (request()->query('stream') == '1') {
+            return $pdf->stream($fileName);
+        }
+
+        return $pdf->download($fileName);
+    }
+
+    /**
+     * Endpoint Webhook Midtrans HTTP POST.
+     */
+    public function webhookMidtrans(Request $request)
+    {
+        $payload = $request->all();
+        $result = $this->paymentService->handleWebhook($payload);
+
+        if ($result['is_success']) {
+            Log::info("Webhook Midtrans sukses untuk order: {$result['order_id']}");
+        }
+
+        return response()->json(['status' => 'ok']);
+    }
+
+    /**
+     * Halaman FAQ.
+     */
+    public function faq()
+    {
+        return view('penyewa.faq');
+    }
+
+    /**
+     * Halaman Profil Pengguna.
+     */
+    public function profil()
+    {
+        $user = Auth::user();
+        return view('penyewa.profil', compact('user'));
+    }
+
+    /**
+     * Ubah Username Pengguna.
+     */
+    public function updateUsername(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+
+        $request->validate([
+            'username' => [
+                'required',
+                'string',
+                'min:3',
+                'max:50',
+                'alpha_dash',
+                Rule::unique('users', 'username')->ignore($user->id),
+            ],
+        ], [
+            'username.required' => 'Username wajib diisi.',
+            'username.min' => 'Username minimal 3 karakter.',
+            'username.max' => 'Username maksimal 50 karakter.',
+            'username.alpha_dash' => 'Username hanya boleh berupa huruf, angka, tanda strip, dan underscore.',
+            'username.unique' => 'Username sudah digunakan oleh akun lain.',
+        ]);
+
+        $oldUsername = $user->username;
+        $user->username = $request->username;
+        $user->save();
+
+        AuditLog::catat(
+            $user->id,
+            $user->role,
+            'UBAH_USERNAME',
+            "Pengguna {$user->nama} mengubah username dari @{$oldUsername} menjadi @{$user->username}",
+            $request->ip()
+        );
+
+        return back()->with('success', 'Username berhasil diperbarui!');
+    }
+
+    /**
+     * Ubah Password Pengguna.
+     */
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+
+        $request->validate([
+            'password_lama' => ['required', 'string'],
+            'password_baru' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'password_lama.required' => 'Password lama wajib diisi.',
+            'password_baru.required' => 'Password baru wajib diisi.',
+            'password_baru.min' => 'Password baru minimal 8 karakter.',
+            'password_baru.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        if (!Hash::check($request->password_lama, $user->password)) {
+            return back()->withErrors(['password_lama' => 'Password lama Anda tidak sesuai.'])->withInput();
+        }
+
+        $user->password = Hash::make($request->password_baru);
+        $user->save();
+
+        AuditLog::catat(
+            $user->id,
+            $user->role,
+            'UBAH_PASSWORD',
+            "Pengguna {$user->nama} berhasil memperbarui password",
+            $request->ip()
+        );
+
+        return back()->with('success', 'Kata sandi Anda berhasil diperbarui!');
+    }
+
+    // -----------------------------------------------------------------
+    // Helper Methods
+    // -----------------------------------------------------------------
+
+    /**
+     * Cek apakah slot jam tertentu pada tanggal tertentu sudah terisi.
+     */
+    protected function isSlotBooked(int $lapanganId, string $tanggal, string $jamMulai, string $jamSelesai): bool
+    {
+        $jamMulaiFormatted = strlen($jamMulai) === 5 ? $jamMulai . ':00' : $jamMulai;
+        $jamSelesaiFormatted = strlen($jamSelesai) === 5 ? $jamSelesai . ':00' : $jamSelesai;
+
+        return Booking::where('lapangan_id', $lapanganId)
+            ->where('tanggal', $tanggal)
+            ->whereIn('status_booking', [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI, Booking::STATUS_MENUNGGU])
+            ->where(function ($q) use ($jamMulaiFormatted, $jamSelesaiFormatted) {
+                $q->where('jam_mulai', $jamMulaiFormatted)
+                  ->orWhere(function ($sub) use ($jamMulaiFormatted, $jamSelesaiFormatted) {
+                      $sub->where('jam_mulai', '<', $jamSelesaiFormatted)
+                          ->where('jam_selesai', '>', $jamMulaiFormatted);
+                  });
+            })
+            ->exists();
+    }
+
+    /**
+     * Generate slot jam 1 jam-an untuk satu court pada tanggal tertentu.
+     */
+    protected function generateSlotsForCourt(Lapangan $court, Carbon $carbonDate): array
+    {
+        $bukaHour = (int) explode(':', $court->jam_buka)[0];
+        $tutupHour = (int) explode(':', $court->jam_tutup)[0];
+        if ($tutupHour <= $bukaHour) {
+            $tutupHour = 23;
+        }
+
+        $lampuHour = (int) explode(':', $court->jam_mulai_lampu)[0];
+        $slots = [];
+        $tersediaCount = 0;
+
+        for ($hour = $bukaHour; $hour < $tutupHour; $hour++) {
+            $startStr = sprintf('%02d:00', $hour);
+            $endStr = sprintf('%02d:00', $hour + 1);
+
+            $isBooked = $this->isSlotBooked($court->id, $carbonDate->toDateString(), $startStr, $endStr);
+            $isMalam = ($hour >= $lampuHour);
+
+            $harga = $court->hitungTarif($carbonDate, $startStr) ?? 80000;
+
+            if (!$isBooked) {
+                $tersediaCount++;
+            }
+
+            $slots[] = [
+                'jam_mulai' => $startStr,
+                'jam_selesai' => $endStr,
+                'slot_str' => "{$startStr} - {$endStr}",
+                'is_booked' => $isBooked,
+                'is_malam' => $isMalam,
+                'harga' => $harga,
+            ];
+        }
+
+        return [
+            'slots' => $slots,
+            'tersedia_count' => $tersediaCount,
+            'total_count' => count($slots),
+        ];
+    }
+}
