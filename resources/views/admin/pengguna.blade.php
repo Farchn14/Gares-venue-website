@@ -28,7 +28,7 @@
         <button type="button" onclick="openAddUserModal()"
                 class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#2C99D6] hover:bg-[#2380b5] active:scale-95 text-white font-bold text-xs sm:text-sm tracking-wide shadow-md shadow-sky-200 transition-all shrink-0 cursor-pointer">
             <i class="ri-user-add-line text-base"></i>
-            <span>+ Tambah User</span>
+            <span>Tambah User</span>
         </button>
     </div>
 
@@ -98,7 +98,7 @@
                         <button type="button" onclick="openAddPetugasGorModal('{{ $selectedGorKode }}', '{{ addslashes($selectedGorModel?->nama_gor ?? $selectedGorKode) }}')"
                                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C99D6] hover:bg-[#2380b5] text-white text-xs font-bold transition-all shadow-2xs shrink-0 cursor-pointer">
                             <i class="ri-user-add-line"></i>
-                            <span>+ Tambah Petugas GOR Ini</span>
+                            <span>Tambah Petugas GOR Ini</span>
                         </button>
                     @endif
                 </div>
@@ -108,6 +108,8 @@
                     @forelse($petugasList as $p)
                         <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-slate-300 transition-colors">
                             <div class="flex items-center gap-3">
+                                <input type="checkbox" value="{{ $p->id }}" onchange="updateSelectedUsersBar()"
+                                       class="user-cb w-4 h-4 rounded text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer">
                                 <div class="w-10 h-10 rounded-full bg-sky-100 text-[#0F5B85] flex items-center justify-center font-extrabold text-xs shrink-0 shadow-2xs">
                                     {{ strtoupper(substr($p->nama, 0, 2)) }}
                                 </div>
@@ -142,7 +144,7 @@
                             @if(!empty($selectedGorKode))
                                 <button type="button" onclick="openAddPetugasGorModal('{{ $selectedGorKode }}', '{{ addslashes($selectedGorModel?->nama_gor ?? $selectedGorKode) }}')"
                                         class="mt-3 px-4 py-1.5 rounded-xl bg-sky-50 text-[#2C99D6] hover:bg-sky-100 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1">
-                                    <i class="ri-add-line"></i> + Tambah Petugas
+                                    <i class="ri-add-line"></i> Tambah Petugas
                                 </button>
                             @endif
                         </div>
@@ -170,7 +172,11 @@
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                     <tr class="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] sm:text-[11px] tracking-wider border-b border-slate-200/60">
-                        <th class="p-3.5 pl-4">Penyewa</th>
+                        <th class="p-3.5 pl-4 w-10">
+                            <input type="checkbox" id="check-all-penyewa" onchange="toggleSelectAllUsers(this)"
+                                   class="w-4 h-4 rounded text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer">
+                        </th>
+                        <th class="p-3.5">Penyewa</th>
                         <th class="p-3.5">Email & Kontak</th>
                         <th class="p-3.5">Status Akun</th>
                         <th class="p-3.5">Terdaftar</th>
@@ -180,7 +186,11 @@
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                     @forelse($penyewaList as $u)
                         <tr class="hover:bg-slate-50/70 transition-colors">
-                            <td class="p-3.5 pl-4">
+                            <td class="p-3.5 pl-4 w-10">
+                                <input type="checkbox" value="{{ $u->id }}" onchange="updateSelectedUsersBar()"
+                                       class="user-cb w-4 h-4 rounded text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer">
+                            </td>
+                            <td class="p-3.5">
                                 <div class="flex items-center gap-3">
                                     <div class="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs shrink-0">
                                         {{ strtoupper(substr($u->nama, 0, 2)) }}
@@ -218,7 +228,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="p-8 text-center text-slate-400 text-xs">
+                            <td colspan="6" class="p-8 text-center text-slate-400 text-xs">
                                 Tidak ada akun penyewa yang ditemukan.
                             </td>
                         </tr>
@@ -494,6 +504,59 @@
     </div>
 </div>
 
+<!-- Floating Bar Hapus Massal Pengguna -->
+<div id="floating-batch-users-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-lg px-4">
+    <div class="bg-slate-900/90 text-white backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 flex items-center justify-between gap-4 animate-fade-in">
+        <div>
+            <p class="text-xs text-sky-200 font-semibold"><span id="selected-users-count">0</span> Pengguna Terpilih</p>
+            <p class="text-[11px] text-slate-300">Siap dihapus secara bersamaan</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="cancelBatchUsers()" class="px-3.5 py-2 rounded-xl border border-white/30 hover:bg-white/10 text-white font-bold text-xs transition-colors cursor-pointer">
+                Batal
+            </button>
+            <button type="button" onclick="openBatchDeleteUsersModal()" class="px-4 py-2 rounded-xl bg-[#EB2F33] hover:bg-red-700 active:scale-95 text-white font-bold text-xs tracking-wide shadow-md shadow-red-600 transition-all cursor-pointer">
+                Hapus Terpilih
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Konfirmasi Hapus Massal Pengguna -->
+<div id="modal-batch-delete-users" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5">
+        <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#EB2F33] flex items-center justify-center text-2xl mx-auto">
+            <i class="ri-delete-bin-2-line"></i>
+        </div>
+
+        <div class="text-center space-y-1.5">
+            <h3 class="text-base font-bold text-slate-900">Konfirmasi Hapus Massal Pengguna</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                Anda memilih <span id="batch-del-user-count" class="font-bold text-[#EB2F33]">0</span> akun pengguna untuk dihapus.
+                <br>
+                <span class="text-[#EB2F33] font-medium">Tindakan ini tidak dapat dibatalkan. Akun admin Anda sendiri tidak akan ikut terhapus.</span>
+            </p>
+        </div>
+
+        <form id="form-batch-delete-users" method="POST" action="{{ route('admin.pengguna.destroy_massal') }}" class="space-y-4">
+            @csrf
+            @method('DELETE')
+            <div id="batch-user-hidden-inputs"></div>
+
+            <div class="flex items-center justify-center gap-3 pt-2">
+                <button type="button" onclick="closeBatchDeleteUsersModal()"
+                        class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                        class="px-5 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-200 transition-colors cursor-pointer">
+                    Ya, Hapus Semua Terpilih
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @push('scripts')
 <script>
     function toggleGorField(role, containerId) {
@@ -576,6 +639,70 @@
 
     function closeDeleteUserModal() {
         document.getElementById('modal-delete-user').classList.add('hidden');
+    }
+
+    function toggleSelectAllUsers(master) {
+        const checkboxes = document.querySelectorAll('.user-cb');
+        checkboxes.forEach(cb => {
+            cb.checked = master.checked;
+        });
+        updateSelectedUsersBar();
+    }
+
+    function updateSelectedUsersBar() {
+        const selected = document.querySelectorAll('.user-cb:checked');
+        const bar = document.getElementById('floating-batch-users-bar');
+        const countSpan = document.getElementById('selected-users-count');
+        const master = document.getElementById('check-all-penyewa');
+        const all = document.querySelectorAll('.user-cb');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (bar) {
+            if (selected.length > 0) {
+                bar.classList.remove('hidden');
+            } else {
+                bar.classList.add('hidden');
+            }
+        }
+        if (master && all.length > 0) {
+            master.checked = (selected.length === all.length);
+        }
+    }
+
+    function cancelBatchUsers() {
+        const checkboxes = document.querySelectorAll('.user-cb');
+        checkboxes.forEach(cb => cb.checked = false);
+        const master = document.getElementById('check-all-penyewa');
+        if (master) master.checked = false;
+        updateSelectedUsersBar();
+    }
+
+    function openBatchDeleteUsersModal() {
+        const selected = document.querySelectorAll('.user-cb:checked');
+        if (selected.length === 0) return;
+
+        const modal = document.getElementById('modal-batch-delete-users');
+        const countSpan = document.getElementById('batch-del-user-count');
+        const container = document.getElementById('batch-user-hidden-inputs');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (container) {
+            container.innerHTML = '';
+            selected.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selected_user_ids[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+        }
+
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeBatchDeleteUsersModal() {
+        const modal = document.getElementById('modal-batch-delete-users');
+        if (modal) modal.classList.add('hidden');
     }
 </script>
 @endpush

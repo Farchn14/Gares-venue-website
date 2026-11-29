@@ -573,17 +573,24 @@ class PetugasController extends Controller
         $slots = [];
         $readyCount = 0;
 
-        $now = Carbon::now();
-        $isToday = $carbonDate->isToday();
-        $isPastDate = $carbonDate->isPast() && !$isToday;
+        $now = Carbon::now('Asia/Jakarta');
+        $tzDate = $carbonDate->copy()->setTimezone('Asia/Jakarta');
+        $isToday = $tzDate->isToday();
+        $isPastDate = $tzDate->isPast() && !$isToday;
 
         for ($hour = $bukaHour; $hour < $tutupHour; $hour++) {
             $jamMulai = sprintf('%02d:00', $hour);
             $jamSelesai = sprintf('%02d:00', $hour + 1);
             $slotStr = "{$jamMulai} - {$jamSelesai}";
 
-            $slotStartTime = $carbonDate->copy()->setTime($hour, 0, 0);
+            // Sesi terlewat jika tanggal di masa lalu atau jam mulai sudah terlewati pada hari ini (WIB / Asia/Jakarta)
+            $slotStartTime = $tzDate->copy()->setTime($hour, 0, 0);
             $isTerlewat = $isPastDate || ($isToday && $slotStartTime->lessThanOrEqualTo($now));
+
+            // Sesi yang jamnya sudah terlewat tidak ditampilkan pada daftar sesi (baik kosong maupun booked)
+            if ($isTerlewat) {
+                continue;
+            }
 
             // Cek apakah slot ini beririsan dengan booking aktif
             $matchingBooking = $activeBookings->first(function ($b) use ($jamMulai, $jamSelesai) {
@@ -601,27 +608,12 @@ class PetugasController extends Controller
                     'jam_selesai' => $jamSelesai,
                     'time_str' => $slotStr,
                     'is_booked' => true,
-                    'is_terlewat' => $isTerlewat,
+                    'is_terlewat' => false,
                     'booking_id' => $matchingBooking->id,
                     'renter_name' => $namaShort,
                     'full_name' => $matchingBooking->nama_pemesan,
                     'status_label' => "Booked • {$namaShort}",
                     'harga' => $matchingBooking->total_harga,
-                ];
-            } elseif ($isTerlewat) {
-                // Sesi Terlewat (Waktu sudah lewat, tidak bisa dibooking & tidak dihitung ready)
-                $slots[] = [
-                    'duration' => '60 Menit',
-                    'jam_mulai' => $jamMulai,
-                    'jam_selesai' => $jamSelesai,
-                    'time_str' => $slotStr,
-                    'is_booked' => false,
-                    'is_terlewat' => true,
-                    'booking_id' => null,
-                    'renter_name' => null,
-                    'full_name' => null,
-                    'status_label' => 'Terlewat',
-                    'harga' => $court->hitungTarif($carbonDate, $jamMulai) ?? 80000,
                 ];
             } else {
                 // Sesi Siap / Kosong (Ready) & Belum Terlewat

@@ -106,6 +106,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::get('/lapangan', [AdminController::class, 'lapangan'])->name('lapangan');
     Route::get('/lapangan/tambah', [AdminController::class, 'createLapangan'])->name('lapangan.create');
     Route::post('/lapangan', [AdminController::class, 'storeLapangan'])->name('lapangan.store');
+    Route::delete('/lapangan/massal', [AdminController::class, 'destroyMassalLapangan'])->name('lapangan.destroy_massal');
     Route::get('/lapangan/{gor_kode}/edit', [AdminController::class, 'editLapangan'])->name('lapangan.edit');
     Route::put('/lapangan/{gor_kode}', [AdminController::class, 'updateLapangan'])->name('lapangan.update');
     Route::delete('/lapangan/{gor_kode}', [AdminController::class, 'destroyLapangan'])->name('lapangan.destroy');
@@ -113,6 +114,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     // 2. Pengguna (Split Petugas per GOR, Penyewa, Admin)
     Route::get('/pengguna', [AdminController::class, 'pengguna'])->name('pengguna');
     Route::post('/pengguna', [AdminController::class, 'storePengguna'])->name('pengguna.store');
+    Route::delete('/pengguna/massal', [AdminController::class, 'destroyMassalPengguna'])->name('pengguna.destroy_massal');
     Route::put('/pengguna/{user}', [AdminController::class, 'updatePengguna'])->name('pengguna.update');
     Route::delete('/pengguna/{user}', [AdminController::class, 'destroyPengguna'])->name('pengguna.destroy');
 
@@ -123,4 +125,5 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
 
     // 4. Audit Log (LIMIT / Pagination Wajib)
     Route::get('/audit', [AdminController::class, 'audit'])->name('audit');
+    Route::delete('/audit/massal', [AdminController::class, 'destroyMassalAudit'])->name('audit.destroy_massal');
 });

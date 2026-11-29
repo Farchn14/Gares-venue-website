@@ -71,7 +71,7 @@ class AdminController extends Controller
             $first = $courts->first();
             $minTarif = $courts->flatMap->tarif->min('harga') ?? 0;
             $maxTarif = $courts->flatMap->tarif->max('harga') ?? 0;
-            $sportCategories = $courts->pluck('jenisLapangan.nama')->filter()->unique()->values();
+            $sportCategories = $courts->flatMap(fn($c) => $c->daftar_cabang_olahraga)->filter()->unique()->values();
 
             return (object) [
                 'gor_kode' => $gorKode,
@@ -119,6 +119,7 @@ class AdminController extends Controller
             'venue' => null,
             'courts' => [],
             'categories' => $categories,
+            'selectedCabangOlahraga' => [],
         ]);
     }
 
@@ -145,6 +146,10 @@ class AdminController extends Controller
             'status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'foto_thumbnail' => ['nullable', 'file', 'image', 'max:5120'],
             'foto_thumbnail_url' => ['nullable', 'string'],
+            'foto_gor_galeri' => ['nullable'],
+            'foto_gor_galeri_urls' => ['nullable'],
+            'cabang_olahraga' => ['nullable', 'array'],
+            'cabang_olahraga.*' => ['string', 'max:80'],
 
             // Pengaturan Tarif Default Venue
             'tarif_weekday_siang' => ['required', 'numeric', 'min:0'],
@@ -162,6 +167,8 @@ class AdminController extends Controller
             'courts.*.status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'courts.*.foto_court' => ['nullable', 'file', 'image', 'max:5120'],
             'courts.*.foto_court_url' => ['nullable', 'string'],
+            'courts.*.foto_court_galeri' => ['nullable'],
+            'courts.*.foto_court_galeri_urls' => ['nullable'],
             'courts.*.tarif_weekday_siang' => ['nullable', 'numeric', 'min:0'],
             'courts.*.tarif_weekday_malam' => ['nullable', 'numeric', 'min:0'],
             'courts.*.tarif_weekend_siang' => ['nullable', 'numeric', 'min:0'],
@@ -176,11 +183,30 @@ class AdminController extends Controller
             return back()->withInput()->withErrors(['gor_kode' => 'Kode GOR ini sudah digunakan. Gunakan kode lain.']);
         }
 
-        // Upload foto thumbnail GOR
+        // Upload foto thumbnail GOR & Galeri GOR (Min 3, Max 5)
         $thumbnailUrl = $validated['foto_thumbnail_url'] ?? null;
         if ($request->hasFile('foto_thumbnail')) {
             $thumbnailUrl = $this->cloudinaryService->upload($request->file('foto_thumbnail'), 'venues/thumbnails');
         }
+
+        $gorGaleri = $this->processGalleryPhotos($request, 'foto_gor_galeri', 'foto_gor_galeri_urls', $thumbnailUrl ? [$thumbnailUrl] : [], 'venues/gor', 3, 5);
+        if (empty($gorGaleri) && $thumbnailUrl) {
+            $gorGaleri = [$thumbnailUrl];
+        }
+        if (count($gorGaleri) < 3) {
+            $fallbacks = [
+                'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=1200&auto=format&fit=crop&q=80',
+                'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80',
+                'https://images.unsplash.com/photo-1526676037777-05a232554f77?w=800&auto=format&fit=crop&q=80',
+            ];
+            foreach ($fallbacks as $fb) {
+                if (!in_array($fb, $gorGaleri)) {
+                    $gorGaleri[] = $fb;
+                }
+                if (count($gorGaleri) >= 3) break;
+            }
+        }
+        $thumbnailUrl = $gorGaleri[0] ?? $thumbnailUrl;
 
         // Susun fasilitas (default + custom)
         $fasilitas = $validated['fasilitas'] ?? [];
@@ -194,16 +220,31 @@ class AdminController extends Controller
         $jamTutup = strlen($validated['jam_tutup']) === 5 ? $validated['jam_tutup'] . ':00' : $validated['jam_tutup'];
         $jamMulaiLampu = strlen($validated['jam_mulai_lampu']) === 5 ? $validated['jam_mulai_lampu'] . ':00' : $validated['jam_mulai_lampu'];
 
+        $cabangOlahraga = $request->input('cabang_olahraga', []);
+        if (empty($cabangOlahraga) && !empty($validated['courts'])) {
+            $catIds = collect($validated['courts'])->pluck('jenis_lapangan_id')->unique()->all();
+            $cabangOlahraga = JenisLapangan::whereIn('id', $catIds)->pluck('nama')->all();
+        }
+
         DB::beginTransaction();
         try {
             $createdCourtNames = [];
 
             foreach ($validated['courts'] as $index => $courtData) {
-                // Upload foto spesifik court
+                // Upload foto spesifik court & Galeri Court (Min 1, Max 3)
                 $courtPhotoUrl = $courtData['foto_court_url'] ?? null;
                 if ($request->hasFile("courts.{$index}.foto_court")) {
                     $courtPhotoUrl = $this->cloudinaryService->upload($request->file("courts.{$index}.foto_court"), 'venues/courts');
                 }
+
+                $courtGaleri = $this->processGalleryPhotos($request, "courts.{$index}.foto_court_galeri", "courts.{$index}.foto_court_galeri_urls", $courtPhotoUrl ? [$courtPhotoUrl] : [], 'venues/courts', 1, 3);
+                if (empty($courtGaleri) && $courtPhotoUrl) {
+                    $courtGaleri = [$courtPhotoUrl];
+                }
+                if (empty($courtGaleri)) {
+                    $courtGaleri = ['https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&auto=format&fit=crop&q=80'];
+                }
+                $courtPhotoUrl = $courtGaleri[0] ?? $courtPhotoUrl;
 
                 $lapangan = Lapangan::create([
                     'gor_kode' => $gorKode,
@@ -215,6 +256,9 @@ class AdminController extends Controller
                     'link_maps' => $validated['link_maps'] ?? null,
                     'foto_thumbnail' => $thumbnailUrl,
                     'foto_court' => $courtPhotoUrl,
+                    'foto_gor_galeri' => $gorGaleri,
+                    'foto_court_galeri' => $courtGaleri,
+                    'cabang_olahraga' => $cabangOlahraga,
                     'deskripsi' => $validated['deskripsi'] ?? null,
                     'aturan_venue' => $validated['aturan_venue'] ?? null,
                     'catatan' => $validated['catatan'] ?? null,
@@ -273,6 +317,10 @@ class AdminController extends Controller
 
         $venue = $courts->first();
         $categories = JenisLapangan::orderBy('nama')->get();
+        $selectedCabangOlahraga = is_array($venue->cabang_olahraga) ? $venue->cabang_olahraga : [];
+        if (empty($selectedCabangOlahraga)) {
+            $selectedCabangOlahraga = $courts->map(fn($c) => $c->jenisLapangan?->nama)->filter()->unique()->values()->all();
+        }
 
         return view('admin.form-lapangan', [
             'isEdit' => true,
@@ -280,6 +328,7 @@ class AdminController extends Controller
             'gorKode' => $gorKode,
             'courts' => $courts,
             'categories' => $categories,
+            'selectedCabangOlahraga' => $selectedCabangOlahraga,
         ]);
     }
 
@@ -310,6 +359,10 @@ class AdminController extends Controller
             'status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'foto_thumbnail' => ['nullable', 'file', 'image', 'max:5120'],
             'foto_thumbnail_url' => ['nullable', 'string'],
+            'foto_gor_galeri' => ['nullable'],
+            'foto_gor_galeri_urls' => ['nullable'],
+            'cabang_olahraga' => ['nullable', 'array'],
+            'cabang_olahraga.*' => ['string', 'max:80'],
 
             // Pengaturan Tarif Default Venue
             'tarif_weekday_siang' => ['required', 'numeric', 'min:0'],
@@ -328,6 +381,8 @@ class AdminController extends Controller
             'courts.*.status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'courts.*.foto_court' => ['nullable', 'file', 'image', 'max:5120'],
             'courts.*.foto_court_url' => ['nullable', 'string'],
+            'courts.*.foto_court_galeri' => ['nullable'],
+            'courts.*.foto_court_galeri_urls' => ['nullable'],
             'courts.*.tarif_weekday_siang' => ['nullable', 'numeric', 'min:0'],
             'courts.*.tarif_weekday_malam' => ['nullable', 'numeric', 'min:0'],
             'courts.*.tarif_weekend_siang' => ['nullable', 'numeric', 'min:0'],
@@ -342,6 +397,26 @@ class AdminController extends Controller
             $thumbnailUrl = $request->input('foto_thumbnail_url');
         }
 
+        $existingGorPhotos = $firstVenue->daftar_foto_gor ?? [];
+        $gorGaleri = $this->processGalleryPhotos($request, 'foto_gor_galeri', 'foto_gor_galeri_urls', $existingGorPhotos, 'venues/gor', 3, 5);
+        if (empty($gorGaleri) && $thumbnailUrl) {
+            $gorGaleri = [$thumbnailUrl];
+        }
+        if (count($gorGaleri) < 3) {
+            $fallbacks = [
+                'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=1200&auto=format&fit=crop&q=80',
+                'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80',
+                'https://images.unsplash.com/photo-1526676037777-05a232554f77?w=800&auto=format&fit=crop&q=80',
+            ];
+            foreach ($fallbacks as $fb) {
+                if (!in_array($fb, $gorGaleri)) {
+                    $gorGaleri[] = $fb;
+                }
+                if (count($gorGaleri) >= 3) break;
+            }
+        }
+        $thumbnailUrl = $gorGaleri[0] ?? $thumbnailUrl;
+
         $fasilitas = $validated['fasilitas'] ?? [];
         if (!empty($validated['custom_fasilitas'])) {
             $customArr = array_map('trim', explode(',', $validated['custom_fasilitas']));
@@ -351,6 +426,12 @@ class AdminController extends Controller
         $jamBuka = strlen($validated['jam_buka']) === 5 ? $validated['jam_buka'] . ':00' : $validated['jam_buka'];
         $jamTutup = strlen($validated['jam_tutup']) === 5 ? $validated['jam_tutup'] . ':00' : $validated['jam_tutup'];
         $jamMulaiLampu = strlen($validated['jam_mulai_lampu']) === 5 ? $validated['jam_mulai_lampu'] . ':00' : $validated['jam_mulai_lampu'];
+
+        $cabangOlahraga = $request->input('cabang_olahraga', []);
+        if (empty($cabangOlahraga) && !empty($validated['courts'])) {
+            $catIds = collect($validated['courts'])->pluck('jenis_lapangan_id')->unique()->all();
+            $cabangOlahraga = JenisLapangan::whereIn('id', $catIds)->pluck('nama')->all();
+        }
 
         DB::beginTransaction();
         try {
@@ -365,6 +446,16 @@ class AdminController extends Controller
                     $courtPhotoUrl = $this->cloudinaryService->upload($request->file("courts.{$index}.foto_court"), 'venues/courts');
                 }
 
+                $existingCourtPhotos = $courtModel?->daftar_foto_court ?? [];
+                $courtGaleri = $this->processGalleryPhotos($request, "courts.{$index}.foto_court_galeri", "courts.{$index}.foto_court_galeri_urls", $existingCourtPhotos, 'venues/courts', 1, 3);
+                if (empty($courtGaleri) && $courtPhotoUrl) {
+                    $courtGaleri = [$courtPhotoUrl];
+                }
+                if (empty($courtGaleri)) {
+                    $courtGaleri = ['https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&auto=format&fit=crop&q=80'];
+                }
+                $courtPhotoUrl = $courtGaleri[0] ?? $courtPhotoUrl;
+
                 $courtPayload = [
                     'gor_kode' => $gorKode,
                     'nama_gor' => $validated['nama_gor'],
@@ -375,6 +466,9 @@ class AdminController extends Controller
                     'link_maps' => $validated['link_maps'] ?? null,
                     'foto_thumbnail' => $thumbnailUrl,
                     'foto_court' => $courtPhotoUrl,
+                    'foto_gor_galeri' => $gorGaleri,
+                    'foto_court_galeri' => $courtGaleri,
+                    'cabang_olahraga' => $cabangOlahraga,
                     'deskripsi' => $validated['deskripsi'] ?? null,
                     'aturan_venue' => $validated['aturan_venue'] ?? null,
                     'catatan' => $validated['catatan'] ?? null,
@@ -467,6 +561,44 @@ class AdminController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal menghapus GOR: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Hapus Masal GOR / Venue Terpilih.
+     */
+    public function destroyMassalLapangan(Request $request): RedirectResponse
+    {
+        $gorKodes = $request->input('selected_gor_kodes', []);
+        if (empty($gorKodes)) {
+            return back()->with('warning', 'Tidak ada venue yang dipilih.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $courts = Lapangan::whereIn('gor_kode', $gorKodes)->get();
+            $courtIds = $courts->pluck('id');
+            Tarif::whereIn('lapangan_id', $courtIds)->delete();
+            Booking::whereIn('lapangan_id', $courtIds)->delete();
+            Lapangan::whereIn('id', $courtIds)->delete();
+
+            $totalVenues = count($gorKodes);
+            $totalCourts = $courts->count();
+
+            AuditLog::catat(
+                Auth::id(),
+                'admin',
+                'HAPUS_MASSAL_LAPANGAN',
+                "Menghapus {$totalVenues} GOR/venue (" . implode(', ', $gorKodes) . ") beserta {$totalCourts} court secara massal.",
+                $request->ip()
+            );
+
+            DB::commit();
+
+            return redirect()->route('admin.lapangan')->with('success', "{$totalVenues} venue/GOR berhasil dihapus.");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menghapus venue: ' . $e->getMessage());
         }
     }
 
@@ -664,6 +796,38 @@ class AdminController extends Controller
         );
 
         return back()->with('success', "Akun pengguna {$nama} (@{$username}) berhasil dihapus.");
+    }
+
+    /**
+     * Hapus Masal Pengguna Terpilih.
+     */
+    public function destroyMassalPengguna(Request $request): RedirectResponse
+    {
+        $userIds = $request->input('selected_user_ids', []);
+        if (empty($userIds)) {
+            return back()->with('warning', 'Tidak ada pengguna yang dipilih.');
+        }
+
+        // Jangan hapus diri sendiri (admin yang sedang aktif)
+        $validIds = array_diff($userIds, [Auth::id()]);
+        if (empty($validIds)) {
+            return back()->with('error', 'Tidak dapat menghapus akun admin yang sedang Anda gunakan.');
+        }
+
+        $users = User::whereIn('id', $validIds)->get();
+        $count = $users->count();
+
+        User::whereIn('id', $validIds)->delete();
+
+        AuditLog::catat(
+            Auth::id(),
+            'admin',
+            'HAPUS_MASSAL_PENGGUNA',
+            "Menghapus {$count} pengguna terpilih secara massal (ID: " . implode(', ', $validIds) . ").",
+            $request->ip()
+        );
+
+        return back()->with('success', "{$count} pengguna berhasil dihapus.");
     }
 
     // =========================================================
@@ -961,5 +1125,73 @@ class AdminController extends Controller
         $logs = $query->paginate(20)->withQueryString();
 
         return view('admin.audit', compact('logs', 'cari', 'roleFilter', 'tanggalFilter', 'urutan'));
+    }
+
+    /**
+     * Hapus Masal Audit Log Terpilih.
+     */
+    public function destroyMassalAudit(Request $request): RedirectResponse
+    {
+        $logIds = $request->input('selected_log_ids', []);
+        if (empty($logIds)) {
+            return back()->with('warning', 'Tidak ada log yang dipilih.');
+        }
+
+        $count = count($logIds);
+        AuditLog::whereIn('id', $logIds)->delete();
+
+        AuditLog::catat(
+            Auth::id(),
+            'admin',
+            'HAPUS_MASSAL_AUDIT',
+            "Menghapus {$count} entri audit log terpilih secara massal.",
+            $request->ip()
+        );
+
+        return back()->with('success', "{$count} catatan audit log berhasil dihapus.");
+    }
+
+    /**
+     * Helper untuk memproses galeri foto (upload file baru & mempertahankan URL existing).
+     */
+    protected function processGalleryPhotos(Request $request, string $fileInputName, string $urlInputName, array $existing = [], string $folder = 'venues/galeri', int $min = 3, int $max = 5): array
+    {
+        $photos = [];
+
+        // 1. Ambil URL existing yang dikirim via input
+        $inputUrls = $request->input($urlInputName, []);
+        if (is_string($inputUrls)) {
+            $inputUrls = array_filter(array_map('trim', explode(',', $inputUrls)));
+        }
+        if (is_array($inputUrls)) {
+            foreach ($inputUrls as $u) {
+                if (!empty($u) && is_string($u) && !in_array($u, $photos)) {
+                    $photos[] = trim($u);
+                }
+            }
+        }
+
+        // 2. Upload file baru jika ada
+        if ($request->hasFile($fileInputName)) {
+            $files = $request->file($fileInputName);
+            if (!is_array($files)) {
+                $files = [$files];
+            }
+            foreach ($files as $file) {
+                if ($file && count($photos) < $max) {
+                    $url = $this->cloudinaryService->upload($file, $folder);
+                    if ($url) {
+                        $photos[] = $url;
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback jika kosong, ambil dari existing model
+        if (empty($photos) && !empty($existing)) {
+            $photos = $existing;
+        }
+
+        return array_slice(array_values($photos), 0, $max);
     }
 }

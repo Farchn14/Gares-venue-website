@@ -91,13 +91,17 @@
     <!-- Title & Category Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
         <div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
                 <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {{ $lapangan->nama_gor }} — {{ $lapangan->nama_court }}
                 </h1>
-                <span class="px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-[#2C99D6]">
-                    {{ $lapangan->jenisLapangan->nama ?? 'Olahraga' }}
-                </span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    @foreach($lapangan->daftar_cabang_olahraga as $cabang)
+                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-[#2C99D6]">
+                            {{ $cabang }}
+                        </span>
+                    @endforeach
+                </div>
             </div>
             <p class="text-xs sm:text-sm text-slate-500 mt-1 flex items-center gap-1.5">
                 <span>Rating {{ number_format($avgRating, 1) }}</span>
@@ -375,9 +379,15 @@
                                         <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-bold text-xs cursor-not-allowed">
                                             Sedang Dalam Perbaikan
                                         </button>
-                                    @elseif($isNonaktif || $tersedia === 0)
+                                    @elseif($isNonaktif)
                                         <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs cursor-not-allowed">
                                             Tidak Tersedia
+                                        </button>
+                                    @elseif($tersedia === 0)
+                                        <button type="button" onclick="toggleCourtSlots('court-slots-{{ $court->id }}')"
+                                                class="court-trigger-btn px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold text-xs transition-all flex items-center gap-2 border border-slate-200 cursor-pointer">
+                                            <span id="label-tersedia-{{ $court->id }}">0 Jadwal Tersedia</span>
+                                            <i class="ri-arrow-down-s-line text-base transition-transform" id="icon-{{ $court->id }}"></i>
                                         </button>
                                     @else
                                         <button type="button" onclick="toggleCourtSlots('court-slots-{{ $court->id }}')"
@@ -394,20 +404,13 @@
                         <div id="court-slots-{{ $court->id }}" class="court-slots-panel pt-4 border-t border-slate-100 hidden">
                             <p class="text-xs font-semibold text-slate-400 mb-3">Pilih satu atau beberapa sesi jam untuk dipesan:</p>
                             <div class="slots-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                @foreach($courtData['slots'] as $slot)
+                                @forelse($courtData['slots'] as $slot)
                                     @if($slot['is_booked'])
                                         <!-- Slot Terisi / Booked -->
                                         <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
                                             <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
                                             <p class="text-xs font-bold text-slate-500 my-0.5">{{ $slot['slot_str'] }}</p>
                                             <p class="text-xs font-bold mt-1 text-slate-400">Booked</p>
-                                        </div>
-                                    @elseif(!empty($slot['is_terlewat']))
-                                        <!-- Slot Terlewat (Waktu sudah berlalu pada hari ini) -->
-                                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/60 text-center text-slate-300 cursor-not-allowed select-none">
-                                            <p class="text-[10px] text-slate-300 font-medium">60 Menit</p>
-                                            <p class="text-xs font-semibold text-slate-400 my-0.5">{{ $slot['slot_str'] }}</p>
-                                            <p class="text-xs font-bold mt-1 text-slate-400">Terlewat</p>
                                         </div>
                                     @else
                                         <!-- Slot Tersedia (Rp 50.000 / Selected State sesuai image_c9a921.png) -->
@@ -421,11 +424,16 @@
                                             <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
                                             <p class="text-xs font-bold text-slate-800 slot-time my-0.5">{{ $slot['slot_str'] }}</p>
                                             <p class="text-xs font-extrabold text-[#2C99D6] mt-1 slot-price">
-                                                Rp {{ number_format($slot['harga'], 0, ',', '.') }}
+                                                 Rp {{ number_format($slot['harga'], 0, ',', '.') }}
                                             </p>
                                         </label>
                                     @endif
-                                @endforeach
+                                @empty
+                                    <div class="col-span-full py-6 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                                        <i class="ri-time-line text-lg block mb-1 text-slate-300"></i>
+                                        <span>Tidak ada jadwal sesi tersisa untuk tanggal ini.</span>
+                                    </div>
+                                @endforelse
                             </div>
                         </div>
                     </div>
@@ -993,10 +1001,19 @@
                             Sedang Dalam Perbaikan
                         </button>
                     `;
-                } else if (court.is_nonaktif || court.tersedia_count === 0) {
+                } else if (court.is_nonaktif) {
                     triggerContainer.innerHTML = `
                         <button type="button" disabled class="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs cursor-not-allowed">
                             Tidak Tersedia
+                        </button>
+                    `;
+                } else if (court.tersedia_count === 0) {
+                    const isPanelOpen = slotsPanel && !slotsPanel.classList.contains('hidden');
+                    triggerContainer.innerHTML = `
+                        <button type="button" onclick="toggleCourtSlots('court-slots-${court.id}')"
+                                class="court-trigger-btn px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold text-xs transition-all flex items-center gap-2 border border-slate-200 cursor-pointer">
+                            <span id="label-tersedia-${court.id}">0 Jadwal Tersedia</span>
+                            <i class="ri-arrow-down-s-line text-base transition-transform ${isPanelOpen ? 'rotate-180' : ''}" id="icon-${court.id}"></i>
                         </button>
                     `;
                 } else {
@@ -1012,7 +1029,7 @@
             }
 
             if (slotsPanel) {
-                if (court.is_maintenance || court.is_nonaktif || court.tersedia_count === 0) {
+                if (court.is_maintenance || court.is_nonaktif) {
                     slotsPanel.classList.add('hidden');
                 }
 
@@ -1020,20 +1037,13 @@
                 if (grid) {
                     let slotsHtml = '';
                     court.slots.forEach(slot => {
+                        if (slot.is_terlewat) return;
                         if (slot.is_booked) {
                             slotsHtml += `
                                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
                                     <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
                                     <p class="text-xs font-bold text-slate-500 my-0.5">${slot.slot_str}</p>
                                     <p class="text-xs font-bold mt-1 text-slate-400">Booked</p>
-                                </div>
-                            `;
-                        } else if (slot.is_terlewat) {
-                            slotsHtml += `
-                                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/60 text-center text-slate-300 cursor-not-allowed select-none">
-                                    <p class="text-[10px] text-slate-300 font-medium">60 Menit</p>
-                                    <p class="text-xs font-semibold text-slate-400 my-0.5">${slot.slot_str}</p>
-                                    <p class="text-xs font-bold mt-1 text-slate-400">Terlewat</p>
                                 </div>
                             `;
                         } else {
@@ -1054,6 +1064,14 @@
                             `;
                         }
                     });
+                    if (!slotsHtml) {
+                        slotsHtml = `
+                            <div class="col-span-full py-6 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                                <i class="ri-time-line text-lg block mb-1 text-slate-300"></i>
+                                <span>Tidak ada jadwal sesi tersisa untuk tanggal ini.</span>
+                            </div>
+                        `;
+                    }
                     grid.innerHTML = slotsHtml;
                 }
             }

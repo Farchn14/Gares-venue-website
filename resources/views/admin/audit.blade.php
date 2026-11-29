@@ -64,6 +64,10 @@
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                     <tr class="bg-slate-50/70 border-b border-slate-100 text-slate-400 font-bold uppercase text-[11px] tracking-wider">
+                        <th class="py-4 px-4 w-10 text-center">
+                            <input type="checkbox" id="check-all-audit" onchange="toggleSelectAllLogs(this)"
+                                   class="w-4 h-4 rounded text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer">
+                        </th>
                         <th class="py-4 px-6 w-36">Waktu</th>
                         <th class="py-4 px-6 w-56">User</th>
                         <th class="py-4 px-6 w-32">Aksi</th>
@@ -98,6 +102,10 @@
                             $formattedTime = $log->created_at ? $log->created_at->format('d M H:i') : '-';
                         @endphp
                         <tr class="hover:bg-slate-50/50 transition-colors">
+                            <td class="py-4 px-4 w-10 text-center">
+                                <input type="checkbox" value="{{ $log->id }}" onchange="updateSelectedLogsBar()"
+                                       class="log-cb w-4 h-4 rounded text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer">
+                            </td>
                             <!-- Waktu -->
                             <td class="py-4 px-6 font-mono text-xs text-slate-500 whitespace-nowrap">
                                 {{ $formattedTime }}
@@ -129,7 +137,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="py-12 text-center text-slate-400 text-xs">
+                            <td colspan="5" class="py-12 text-center text-slate-400 text-xs">
                                 Tidak ada rekaman audit log yang sesuai dengan filter pencarian.
                             </td>
                         </tr>
@@ -170,4 +178,125 @@
     </div>
 
 </div>
+
+<!-- Floating Bar Hapus Massal Audit Log -->
+<div id="floating-batch-audit-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-lg px-4">
+    <div class="bg-slate-900/90 text-white backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 flex items-center justify-between gap-4 animate-fade-in">
+        <div>
+            <p class="text-xs text-sky-200 font-semibold"><span id="selected-logs-count">0</span> Log Terpilih</p>
+            <p class="text-[11px] text-slate-300">Siap dihapus dari riwayat audit</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="cancelBatchLogs()" class="px-3.5 py-2 rounded-xl border border-white/30 hover:bg-white/10 text-white font-bold text-xs transition-colors cursor-pointer">
+                Batal
+            </button>
+            <button type="button" onclick="openBatchDeleteAuditModal()" class="px-4 py-2 rounded-xl bg-[#EB2F33] hover:bg-red-700 active:scale-95 text-white font-bold text-xs tracking-wide shadow-md shadow-red-600 transition-all cursor-pointer">
+                Hapus Terpilih
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Konfirmasi Hapus Massal Audit Log -->
+<div id="modal-batch-delete-audit" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5">
+        <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#EB2F33] flex items-center justify-center text-2xl mx-auto">
+            <i class="ri-delete-bin-2-line"></i>
+        </div>
+
+        <div class="text-center space-y-1.5">
+            <h3 class="text-base font-bold text-slate-900">Konfirmasi Hapus Massal Audit Log</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                Anda memilih <span id="batch-del-log-count" class="font-bold text-[#EB2F33]">0</span> baris log untuk dihapus.
+                <br>
+                <span class="text-[#EB2F33] font-medium">Data riwayat audit yang dihapus tidak dapat dipulihkan kembali.</span>
+            </p>
+        </div>
+
+        <form id="form-batch-delete-audit" method="POST" action="{{ route('admin.audit.destroy_massal') }}" class="space-y-4">
+            @csrf
+            @method('DELETE')
+            <div id="batch-log-hidden-inputs"></div>
+
+            <div class="flex items-center justify-center gap-3 pt-2">
+                <button type="button" onclick="closeBatchDeleteAuditModal()"
+                        class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                        class="px-5 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-200 transition-colors cursor-pointer">
+                    Ya, Hapus Log Terpilih
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@push('scripts')
+<script>
+    function toggleSelectAllLogs(master) {
+        const checkboxes = document.querySelectorAll('.log-cb');
+        checkboxes.forEach(cb => {
+            cb.checked = master.checked;
+        });
+        updateSelectedLogsBar();
+    }
+
+    function updateSelectedLogsBar() {
+        const selected = document.querySelectorAll('.log-cb:checked');
+        const bar = document.getElementById('floating-batch-audit-bar');
+        const countSpan = document.getElementById('selected-logs-count');
+        const master = document.getElementById('check-all-audit');
+        const all = document.querySelectorAll('.log-cb');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (bar) {
+            if (selected.length > 0) {
+                bar.classList.remove('hidden');
+            } else {
+                bar.classList.add('hidden');
+            }
+        }
+        if (master && all.length > 0) {
+            master.checked = (selected.length === all.length);
+        }
+    }
+
+    function cancelBatchLogs() {
+        const checkboxes = document.querySelectorAll('.log-cb');
+        checkboxes.forEach(cb => cb.checked = false);
+        const master = document.getElementById('check-all-audit');
+        if (master) master.checked = false;
+        updateSelectedLogsBar();
+    }
+
+    function openBatchDeleteAuditModal() {
+        const selected = document.querySelectorAll('.log-cb:checked');
+        if (selected.length === 0) return;
+
+        const modal = document.getElementById('modal-batch-delete-audit');
+        const countSpan = document.getElementById('batch-del-log-count');
+        const container = document.getElementById('batch-log-hidden-inputs');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (container) {
+            container.innerHTML = '';
+            selected.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selected_log_ids[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+        }
+
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeBatchDeleteAuditModal() {
+        const modal = document.getElementById('modal-batch-delete-audit');
+        if (modal) modal.classList.add('hidden');
+    }
+</script>
+@endpush
 @endsection

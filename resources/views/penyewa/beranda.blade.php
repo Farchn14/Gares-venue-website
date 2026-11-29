@@ -69,69 +69,86 @@
 
 <!-- Main Body Sections -->
 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
-    <!-- Card 1: Tentang Layanan Garés (Sesuai Komposisi image_c9295f.jpg) -->
+    <!-- Card 1: Keunggulan Layanan Garés untuk Penyewa -->
     <div class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/80 shadow-sm space-y-8">
-        <!-- Top Stats Row -->
+        <!-- Top Stats Row (Dihitung Dinamis dari TiDB) -->
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-            <!-- 4 Angka Utama dengan Aksen Garis Merah Garés -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 flex-1">
-                <div class="border-l-2 border-[#EB2F33] pl-3.5 space-y-0.5">
-                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">900.000+</span>
+            <!-- 3 Angka Utama Dinamis: Pengguna, Kota, Lapangan Tersedia -->
+            <div class="grid grid-cols-3 gap-4 sm:gap-6 flex-1">
+                <div class="border-l-2 border-[#2C99D6] pl-3.5 space-y-0.5">
+                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">
+                        {{ number_format($totalPengguna ?? 0, 0, ',', '.') }}
+                    </span>
                     <span class="text-[11px] sm:text-xs text-slate-500 font-semibold block">Pengguna</span>
                 </div>
-                <div class="border-l-2 border-[#EB2F33] pl-3.5 space-y-0.5">
-                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">100+</span>
+                <div class="border-l-2 border-[#2C99D6] pl-3.5 space-y-0.5">
+                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">
+                        {{ number_format($totalKota ?? 0, 0, ',', '.') }}
+                    </span>
                     <span class="text-[11px] sm:text-xs text-slate-500 font-semibold block">Kota</span>
                 </div>
                 <div class="border-l-2 border-[#EB2F33] pl-3.5 space-y-0.5">
-                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">2.000+</span>
-                    <span class="text-[11px] sm:text-xs text-slate-500 font-semibold block">Fasilitas Olahraga</span>
-                </div>
-                <div class="border-l-2 border-[#EB2F33] pl-3.5 space-y-0.5">
-                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">6.800+</span>
+                    <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight block">
+                        {{ number_format($totalLapangan ?? 0, 0, ',', '.') }}
+                    </span>
                     <span class="text-[11px] sm:text-xs text-slate-500 font-semibold block">Lapangan Tersedia</span>
                 </div>
             </div>
 
-            <!-- Rincian Kecil Cabang Olahraga di Samping -->
+            <!-- Rincian Kecil Cabang Olahraga Riil dari Database di Samping -->
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-1.5 text-[11px] text-slate-500 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-6 shrink-0">
-                <span class="font-medium">3.700+ Lapangan Padel</span>
-                <span class="font-medium">200+ Lapangan Mini Soccer</span>
-                <span class="font-medium">400+ Lapangan Tennis</span>
-                <span class="font-medium">1.400+ Lapangan Badminton</span>
-                <span class="font-medium">200+ Lapangan Futsal</span>
-                <span class="font-medium">100+ Lapangan Pickleball</span>
+                @forelse($jenisList as $j)
+                    <span class="font-medium flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#2C99D6]"></span>
+                        <span>{{ $j->lapangan_count }} Lapangan {{ $j->nama }}</span>
+                    </span>
+                @empty
+                    <span class="text-slate-400">0 Lapangan Terdaftar</span>
+                @endforelse
             </div>
         </div>
 
-        <!-- 2 Kolom: Narasi Layanan & Kolase Foto Lapangan -->
+        <!-- 2 Kolom: Narasi Keunggulan Penyewa & Kolase Foto Lapangan -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            <!-- Kolom Kiri: Tab Pill & Copywriting -->
+            <!-- Kolom Kiri: Copywriting Keunggulan Penyewa -->
             <div class="lg:col-span-6 space-y-5">
-                <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-full">
-                    <button type="button" id="tab-pemilik" onclick="switchTentangTab('pemilik')"
-                            class="px-4 py-1.5 rounded-full text-xs font-bold bg-[#EB2F33] text-white shadow-xs transition-all cursor-pointer">
-                        PEMILIK LAPANGAN
-                    </button>
-                    <button type="button" id="tab-penyewa" onclick="switchTentangTab('penyewa')"
-                            class="px-4 py-1.5 rounded-full text-xs font-bold text-slate-500 hover:text-slate-800 transition-all cursor-pointer">
-                        PENYEWA
-                    </button>
+                <div>
+                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-[#0F5B85] border border-sky-100 inline-block mb-2">
+                        Penyewa Lapangan
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                        Kenapa Harus Sewa Lapangan di Garés?
+                    </h2>
                 </div>
 
-                <h2 id="tentang-title" class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                    Kelola venue lebih praktis dan menguntungkan.
-                </h2>
-
-                <p id="tentang-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
-                    Waktunya buat venue anda lebih dari sekadar venue. Semuanya dimulai dengan pengelolaan yang simpel, fleksibel, dan profitable lewat Garés Venue Management.
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
+                    Nikmati kemudahan reservasi lapangan olahraga secara cepat dan transparan. Pantau ketersediaan slot sesi real-time per court, bebas biaya tersembunyi dengan tarif yang jelas, serta check-in praktis menggunakan E-Ticket resmi langsung di venue.
                 </p>
 
+                <!-- 3 Poin Nilai Sporty Minimalis -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <div class="p-3 rounded-2xl bg-slate-50/70 border border-slate-100">
+                        <i class="ri-calendar-check-line text-lg text-[#2C99D6] mb-1 block"></i>
+                        <h4 class="text-xs font-bold text-slate-900">Jadwal Real-Time</h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Slot per 60 menit terintegrasi langsung</p>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50/70 border border-slate-100">
+                        <i class="ri-price-tag-3-line text-lg text-[#2C99D6] mb-1 block"></i>
+                        <h4 class="text-xs font-bold text-slate-900">Tarif Transparan</h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Sesuai weekday, weekend & jam lampu</p>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50/70 border border-slate-100">
+                        <i class="ri-qr-code-line text-lg text-[#2C99D6] mb-1 block"></i>
+                        <h4 class="text-xs font-bold text-slate-900">E-Ticket Praktis</h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Scan cepat barcode langsung di GOR</p>
+                    </div>
+                </div>
+
                 <div class="pt-2">
-                    <a id="tentang-link" href="{{ route('lapangan.index') }}"
-                       class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-900 hover:text-[#2C99D6] transition-colors border-b-2 border-[#EB2F33] pb-0.5 group">
-                        <span id="tentang-link-text">Lihat Selengkapnya</span>
-                        <i class="ri-arrow-right-line text-base transition-transform group-hover:translate-x-1"></i>
+                    <a href="{{ route('lapangan.index') }}"
+                       class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2C99D6] hover:bg-[#2380b5] active:scale-95 text-white font-bold text-xs sm:text-sm tracking-wide shadow-md shadow-sky-200 transition-all cursor-pointer">
+                        <span>Cari Lapangan Sekarang</span>
+                        <i class="ri-arrow-right-line text-base"></i>
                     </a>
                 </div>
             </div>
@@ -270,37 +287,6 @@
         </form>
     </div>
 </div>
-
-@push('scripts')
-<script>
-    function switchTentangTab(tab) {
-        const btnPemilik = document.getElementById('tab-pemilik');
-        const btnPenyewa = document.getElementById('tab-penyewa');
-        const titleEl = document.getElementById('tentang-title');
-        const descEl = document.getElementById('tentang-desc');
-        const linkEl = document.getElementById('tentang-link');
-        const linkTextEl = document.getElementById('tentang-link-text');
-
-        if (!btnPemilik || !btnPenyewa || !titleEl || !descEl) return;
-
-        if (tab === 'pemilik') {
-            btnPemilik.className = 'px-4 py-1.5 rounded-full text-xs font-bold bg-[#EB2F33] text-white shadow-xs transition-all cursor-pointer';
-            btnPenyewa.className = 'px-4 py-1.5 rounded-full text-xs font-bold text-slate-500 hover:text-slate-800 transition-all cursor-pointer';
-            titleEl.innerText = 'Kelola venue lebih praktis dan menguntungkan.';
-            descEl.innerText = 'Waktunya buat venue anda lebih dari sekadar venue. Semuanya dimulai dengan pengelolaan yang simpel, fleksibel, dan profitable lewat Garés Venue Management.';
-            linkTextEl.innerText = 'Lihat Selengkapnya';
-            linkEl.href = '{{ route("lapangan.index") }}';
-        } else {
-            btnPenyewa.className = 'px-4 py-1.5 rounded-full text-xs font-bold bg-[#2C99D6] text-white shadow-xs transition-all cursor-pointer';
-            btnPemilik.className = 'px-4 py-1.5 rounded-full text-xs font-bold text-slate-500 hover:text-slate-800 transition-all cursor-pointer';
-            titleEl.innerText = 'Sewa lapangan olahraga favorit tanpa ribet.';
-            descEl.innerText = 'Temukan ribuan lapangan olahraga berkualitas di kotamu. Pantau jadwal real-time tiap court, booking instan, transparansi tarif tanpa biaya tersembunyi, dan nikmati E-Ticket resmi.';
-            linkTextEl.innerText = 'Cari Lapangan Sekarang';
-            linkEl.href = '{{ route("lapangan.index") }}';
-        }
-    }
-</script>
-@endpush
 
 @if(isset($useRecaptcha) && $useRecaptcha)
     @push('scripts')

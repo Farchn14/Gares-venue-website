@@ -67,7 +67,7 @@ class PenyewaAndPaymentTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Reservasi Lapangan Olahraga Tanpa Ribet');
         $response->assertSeeText('Cari & Sewa Lapangan Sekarang Juga');
-        $response->assertSee('Tentang Layanan Garés');
+        $response->assertSee('Kenapa Harus Sewa Lapangan di Garés?');
         $response->assertSee('Laporkan Masalah atau Keluhan');
         $response->assertSee('Saya bukan robot (I am not a robot)');
         $response->assertSee('cs@gares.id');
@@ -756,5 +756,87 @@ class PenyewaAndPaymentTest extends TestCase
             'court_id' => $this->lapangan->id,
         ]));
         $responseFilterCourt->assertStatus(200);
+    }
+
+    /**
+     * 21. Modal Konfirmasi Logout di Penyewa, Petugas, dan Admin.
+     */
+    public function test_modal_logout_is_rendered_in_all_role_layouts(): void
+    {
+        // 1. Penyewa
+        $responsePenyewa = $this->actingAs($this->penyewa)->get(route('beranda'));
+        $responsePenyewa->assertStatus(200);
+        $responsePenyewa->assertSee('modal-logout-penyewa');
+        $responsePenyewa->assertSee('Konfirmasi Keluar Akun');
+        $responsePenyewa->assertSee('bukaModalLogoutPenyewa()');
+
+        // 2. Petugas
+        $petugas = User::factory()->create([
+            'role' => 'petugas',
+            'gor_kode' => $this->lapangan->kode_lapangan,
+        ]);
+        $responsePetugas = $this->actingAs($petugas)->get(route('petugas.kalender'));
+        $responsePetugas->assertStatus(200);
+        $responsePetugas->assertSee('modal-logout-petugas');
+        $responsePetugas->assertSee('bukaModalLogoutPetugas()');
+
+        // 3. Admin
+        $admin = User::factory()->create([
+            'role' => 'admin',
+        ]);
+        $responseAdmin = $this->actingAs($admin)->get(route('admin.lapangan'));
+        $responseAdmin->assertStatus(200);
+        $responseAdmin->assertSee('modal-logout-admin');
+        $responseAdmin->assertSee('bukaModalLogoutAdmin()');
+    }
+
+    /**
+     * 22. Multi-label Cabang Olahraga pada Lapangan.
+     */
+    public function test_multi_label_cabang_olahraga_on_lapangan(): void
+    {
+        $this->lapangan->cabang_olahraga = ['Badminton', 'Futsal', 'Padel'];
+        $this->lapangan->save();
+
+        $this->assertEquals(['Badminton', 'Futsal', 'Padel'], $this->lapangan->fresh()->daftar_cabang_olahraga);
+
+        $responseCatalog = $this->get(route('lapangan.index'));
+        $responseCatalog->assertStatus(200);
+        $responseCatalog->assertSee('Badminton');
+        $responseCatalog->assertSee('Futsal');
+        $responseCatalog->assertSee('Padel');
+    }
+
+    /**
+     * 23. Modal Detail Pesanan Menunggu Konfirmasi Petugas.
+     */
+    public function test_pending_confirmation_order_shows_detail_button_and_modal(): void
+    {
+        $booking = Booking::create([
+            'kode_booking' => 'BK-PENDING-001',
+            'user_id' => $this->penyewa->id,
+            'lapangan_id' => $this->lapangan->id,
+            'tipe_booking' => Booking::TIPE_ONLINE,
+            'nama_pemesan' => $this->penyewa->nama,
+            'email_pemesan' => $this->penyewa->email,
+            'no_hp_pemesan' => '08123456789',
+            'tanggal' => Carbon::now('Asia/Jakarta')->addDays(3)->toDateString(),
+            'jam_mulai' => '10:00:00',
+            'jam_selesai' => '11:00:00',
+            'total_harga' => 75000,
+            'status_booking' => Booking::STATUS_MENUNGGU,
+            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+            'metode_pembayaran' => 'qris',
+        ]);
+
+        $response = $this->actingAs($this->penyewa)->get(route('pesanan.index', ['tab' => 'pesanan']));
+        $response->assertStatus(200);
+        $response->assertSee('Detail Pesanan');
+        $response->assertSee('bukaModalDetailPending');
+        $response->assertSee('modal-detail-pending');
+        $response->assertSee('Menunggu Konfirmasi Petugas');
+
+        // Bersihkan data booking test
+        $booking->delete();
     }
 }

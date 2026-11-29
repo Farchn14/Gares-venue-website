@@ -19,7 +19,7 @@
         <a href="{{ route('admin.lapangan.create') }}"
            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#2C99D6] hover:bg-[#2380b5] active:scale-95 text-white font-bold text-xs sm:text-sm tracking-wide shadow-md shadow-sky-200 transition-all shrink-0 cursor-pointer">
             <i class="ri-add-line text-lg"></i>
-            <span>+ Tambah Lapangan</span>
+            <span>Tambah Lapangan</span>
         </a>
     </div>
 
@@ -86,12 +86,24 @@
                 </a>
             @endif
         </form>
+
+        <!-- Baris Checkbox Pilih Semua Venue untuk Hapus Massal -->
+        @if($venuesCollection->count() > 0)
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input type="checkbox" id="check-all-venues" onchange="toggleSelectAllVenues(this)"
+                           class="w-4 h-4 rounded text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer">
+                    <span class="text-xs font-bold text-slate-700">Pilih Semua Venue (Hapus Massal)</span>
+                </label>
+                <span class="text-[11px] text-slate-400">Centang venue untuk menghapus beberapa sekaligus</span>
+            </div>
+        @endif
     </div>
 
     <!-- Grid Card Venue (Sesuai Wireframe Garés Admin — Lapangan & Tarif.png) -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         @forelse($venuesCollection as $venue)
-            <div class="bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-2xs hover:shadow-md hover:border-[#2C99D6]/40 transition-all flex flex-col justify-between group">
+            <div class="bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-2xs hover:shadow-md hover:border-[#2C99D6]/40 transition-all flex flex-col justify-between group relative">
                 <!-- Bagian Atas: Thumbnail & Badge -->
                 <div>
                     <div class="relative h-48 bg-slate-100 overflow-hidden">
@@ -99,8 +111,14 @@
                              alt="{{ $venue->nama_gor }}"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
 
+                        <!-- Checkbox Select One di Pojok Kiri Atas -->
+                        <div class="absolute top-3 left-3 z-10">
+                            <input type="checkbox" value="{{ $venue->gor_kode }}" onchange="updateSelectedVenuesBar()"
+                                   class="venue-cb w-5 h-5 rounded-md text-[#2C99D6] focus:ring-[#2C99D6] cursor-pointer bg-white shadow-md border-2 border-white">
+                        </div>
+
                         <!-- Badge Status -->
-                        <div class="absolute top-3 left-3">
+                        <div class="absolute top-3 left-10">
                             @if($venue->status === 'aktif')
                                 <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500 text-white shadow-sm">
                                     Aktif
@@ -204,7 +222,7 @@
                     <a href="{{ route('admin.lapangan.create') }}"
                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#2C99D6] hover:bg-[#2380b5] text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-200 transition-all cursor-pointer">
                         <i class="ri-add-line text-base"></i>
-                        <span>+ Tambah Lapangan Sekarang</span>
+                        <span>Tambah Lapangan Sekarang</span>
                     </a>
                     @if(!empty($cari) || !empty($kategoriId) || !empty($kotaFilter))
                         <a href="{{ route('admin.lapangan') }}" class="px-4 py-2.5 rounded-2xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50 transition-colors">
@@ -249,6 +267,59 @@
     </div>
 </div>
 
+<!-- Floating Bar Hapus Massal Venue -->
+<div id="floating-batch-venues-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-lg px-4">
+    <div class="bg-slate-900/90 text-white backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 flex items-center justify-between gap-4 animate-fade-in">
+        <div>
+            <p class="text-xs text-sky-200 font-semibold"><span id="selected-venues-count">0</span> Venue Terpilih</p>
+            <p class="text-[11px] text-slate-300">Siap dihapus secara bersamaan</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="cancelBatchVenues()" class="px-3.5 py-2 rounded-xl border border-white/30 hover:bg-white/10 text-white font-bold text-xs transition-colors cursor-pointer">
+                Batal
+            </button>
+            <button type="button" onclick="openBatchDeleteVenuesModal()" class="px-4 py-2 rounded-xl bg-[#EB2F33] hover:bg-red-700 active:scale-95 text-white font-bold text-xs tracking-wide shadow-md shadow-red-600 transition-all cursor-pointer">
+                Hapus Terpilih
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Konfirmasi Hapus Massal Venue -->
+<div id="modal-batch-delete-venues" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5">
+        <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#EB2F33] flex items-center justify-center text-2xl mx-auto">
+            <i class="ri-delete-bin-2-line"></i>
+        </div>
+
+        <div class="text-center space-y-1.5">
+            <h3 class="text-base font-bold text-slate-900">Konfirmasi Hapus Massal Venue</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                Anda memilih <span id="batch-del-venue-count" class="font-bold text-[#EB2F33]">0</span> venue untuk dihapus.
+                <br>
+                <span class="text-[#EB2F33] font-medium">Seluruh data court, tarif, dan jadwal terkait dari venue terpilih akan dihapus secara permanen.</span>
+            </p>
+        </div>
+
+        <form id="form-batch-delete-venues" method="POST" action="{{ route('admin.lapangan.destroy_massal') }}" class="space-y-4">
+            @csrf
+            @method('DELETE')
+            <div id="batch-venue-hidden-inputs"></div>
+
+            <div class="flex items-center justify-center gap-3 pt-2">
+                <button type="button" onclick="closeBatchDeleteVenuesModal()"
+                        class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                        class="px-5 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-200 transition-colors cursor-pointer">
+                    Ya, Hapus Semua Terpilih
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @push('scripts')
 <script>
     function confirmDeleteVenue(gorKode, namaGor, totalCourt) {
@@ -268,6 +339,70 @@
 
     function closeDeleteVenueModal() {
         const modal = document.getElementById('modal-delete-venue');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function toggleSelectAllVenues(master) {
+        const checkboxes = document.querySelectorAll('.venue-cb');
+        checkboxes.forEach(cb => {
+            cb.checked = master.checked;
+        });
+        updateSelectedVenuesBar();
+    }
+
+    function updateSelectedVenuesBar() {
+        const selected = document.querySelectorAll('.venue-cb:checked');
+        const bar = document.getElementById('floating-batch-venues-bar');
+        const countSpan = document.getElementById('selected-venues-count');
+        const master = document.getElementById('check-all-venues');
+        const all = document.querySelectorAll('.venue-cb');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (bar) {
+            if (selected.length > 0) {
+                bar.classList.remove('hidden');
+            } else {
+                bar.classList.add('hidden');
+            }
+        }
+        if (master && all.length > 0) {
+            master.checked = (selected.length === all.length);
+        }
+    }
+
+    function cancelBatchVenues() {
+        const checkboxes = document.querySelectorAll('.venue-cb');
+        checkboxes.forEach(cb => cb.checked = false);
+        const master = document.getElementById('check-all-venues');
+        if (master) master.checked = false;
+        updateSelectedVenuesBar();
+    }
+
+    function openBatchDeleteVenuesModal() {
+        const selected = document.querySelectorAll('.venue-cb:checked');
+        if (selected.length === 0) return;
+
+        const modal = document.getElementById('modal-batch-delete-venues');
+        const countSpan = document.getElementById('batch-del-venue-count');
+        const container = document.getElementById('batch-venue-hidden-inputs');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (container) {
+            container.innerHTML = '';
+            selected.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selected_gor_kodes[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+        }
+
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeBatchDeleteVenuesModal() {
+        const modal = document.getElementById('modal-batch-delete-venues');
         if (modal) modal.classList.add('hidden');
     }
 </script>

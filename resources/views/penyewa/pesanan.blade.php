@@ -231,10 +231,11 @@
                                         @elseif($pesanan->status_booking === 'menunggu' && $pesanan->status_bayar === 'lunas')
                                             <!-- Menunggu Konfirmasi Petugas (Sudah Dibayar) -->
                                             <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
-                                                <span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 font-semibold text-xs inline-flex items-center gap-1.5 cursor-not-allowed" title="E-Ticket resmi tersedia setelah disetujui petugas venue">
-                                                    <i class="ri-time-line"></i>
-                                                    <span>E-Ticket (Pending)</span>
-                                                </span>
+                                                <button type="button" onclick="bukaModalDetailPending('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pesanan->email_pemesan ?? $pesanan->user?->email ?? '-') }}', '{{ addslashes($pesanan->telepon_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}')"
+                                                        class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0F5B85] border border-sky-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
+                                                    <i class="ri-file-list-3-line text-sm text-[#2C99D6]"></i>
+                                                    <span>Detail Pesanan</span>
+                                                </button>
 
                                                 <a href="https://wa.me/6281234567890?text=Halo%20Petugas%20Garés,%20saya%20telah%20membayar%20booking%20{{ $pesanan->kode_booking }}" target="_blank"
                                                    class="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1.5 transition-colors">
@@ -245,7 +246,7 @@
                                                 @if($isRejectable)
                                                     <form method="POST" action="{{ route('pesanan.reject', $pesanan->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini sebelum dikonfirmasi? Dana akan diproses refund.')">
                                                         @csrf
-                                                        <button type="submit" class="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-[#EB2F33] hover:bg-red-100 font-bold text-xs transition-colors">
+                                                        <button type="submit" class="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-[#EB2F33] hover:bg-red-100 font-bold text-xs transition-colors cursor-pointer">
                                                             Reject
                                                         </button>
                                                     </form>
@@ -467,6 +468,77 @@
 </div>
 
 <!-- ========================================================= -->
+<!-- MODAL DETAIL PESANAN (Menunggu Approval, Tanpa Barcode)   -->
+<!-- ========================================================= -->
+<div id="modal-detail-pending" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-sky-50 text-[#2C99D6] flex items-center justify-center text-lg">
+                    <i class="ri-file-list-3-line"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">Detail Pesanan</h3>
+                    <p class="text-[10px] text-slate-400 font-mono" id="pending-kode-booking">GRS-XXXXX</p>
+                </div>
+            </div>
+            <button type="button" onclick="tutupModalDetailPending()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer">
+                <i class="ri-close-line text-xl"></i>
+            </button>
+        </div>
+
+        <!-- Banner Info Menunggu Konfirmasi -->
+        <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 flex items-start gap-2.5 text-xs text-amber-900">
+            <i class="ri-time-line text-base text-amber-600 shrink-0 mt-0.5"></i>
+            <div>
+                <span class="font-bold block text-amber-800">Menunggu Konfirmasi Petugas</span>
+                <p class="text-[11px] text-amber-700 leading-relaxed mt-0.5">
+                    Pembayaran Anda telah lunas dan sedang menunggu persetujuan petugas venue. E-Ticket & kode QR resmi akan otomatis terbit setelah disetujui.
+                </p>
+            </div>
+        </div>
+
+        <!-- Rincian Pemesan & Venue -->
+        <div class="text-xs text-slate-600 space-y-2.5 bg-slate-50/70 p-4 rounded-2xl border border-slate-100">
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Nama GOR / Venue:</span>
+                <span class="font-bold text-slate-900 text-right" id="pending-venue-name">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Nama Pemesan:</span>
+                <span class="font-bold text-slate-800" id="pending-nama-pemesan">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Email:</span>
+                <span class="font-bold text-slate-800" id="pending-email-pemesan">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">No. Telepon:</span>
+                <span class="font-bold text-slate-800" id="pending-telepon-pemesan">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Court / Lapangan:</span>
+                <span class="font-bold text-[#0F5B85]" id="pending-court-name">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Jadwal Sesi:</span>
+                <span class="font-bold text-slate-800 text-right" id="pending-jadwal-sesi">-</span>
+            </div>
+            <div class="flex justify-between pt-0.5">
+                <span class="text-slate-400 font-medium">Total Pembayaran:</span>
+                <span class="font-extrabold text-[#2C99D6] text-sm" id="pending-total-bayar">-</span>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="tutupModalDetailPending()" class="w-full py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
 <!-- MODAL ULASAN (Form Rating & Komentar)                    -->
 <!-- ========================================================= -->
 <div id="modal-ulasan" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
@@ -599,6 +671,26 @@
         if (confirm('Hapus data riwayat terpilih?')) {
             document.getElementById('form-riwayat-massal').submit();
         }
+    }
+
+    // Modal Detail Pesanan Pending
+    function bukaModalDetailPending(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking) {
+        document.getElementById('pending-venue-name').innerText = gor;
+        document.getElementById('pending-nama-pemesan').innerText = pemesan;
+        document.getElementById('pending-email-pemesan').innerText = email;
+        document.getElementById('pending-telepon-pemesan').innerText = telepon;
+        document.getElementById('pending-court-name').innerText = court;
+        document.getElementById('pending-jadwal-sesi').innerText = tanggal + ' • ' + jam;
+        document.getElementById('pending-total-bayar').innerText = total;
+        document.getElementById('pending-kode-booking').innerText = kodeBooking;
+
+        const modal = document.getElementById('modal-detail-pending');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function tutupModalDetailPending() {
+        const modal = document.getElementById('modal-detail-pending');
+        if (modal) modal.classList.add('hidden');
     }
 
     // Modal E-Ticket Lengkap

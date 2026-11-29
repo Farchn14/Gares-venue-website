@@ -64,12 +64,11 @@
                 </div>
             </div>
 
-            <form method="POST" action="{{ route('logout') }}">
-                @csrf
-                <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-[#EB2F33] hover:bg-red-50 transition-colors">
+            <div>
+                <button type="button" onclick="bukaModalLogoutAdmin()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-[#EB2F33] hover:bg-red-50 transition-colors cursor-pointer">
                     <i class="ri-logout-box-r-line"></i> Keluar
                 </button>
-            </form>
+            </div>
         </div>
     </aside>
 
@@ -122,6 +121,41 @@
             @yield('content')
         </main>
     </div>
+
+    <!-- Modal Konfirmasi Logout Admin -->
+    <div id="modal-logout-admin" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-sm w-full shadow-2xl border border-slate-200 text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#EB2F33] flex items-center justify-center text-2xl mx-auto shadow-inner">
+                <i class="ri-logout-box-r-line"></i>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-base font-bold text-slate-900">Konfirmasi Keluar Akun</h3>
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    Apakah Anda yakin ingin keluar dari akun Administrator Garés saat ini?
+                </p>
+            </div>
+            <form method="POST" action="{{ route('logout') }}" class="flex items-center justify-center gap-3 pt-2">
+                @csrf
+                <button type="button" onclick="tutupModalLogoutAdmin()" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-red-700 active:scale-95 text-white text-xs font-bold shadow-md shadow-red-200 transition-all cursor-pointer">
+                    Keluar
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function bukaModalLogoutAdmin() {
+            const modal = document.getElementById('modal-logout-admin');
+            if (modal) modal.classList.remove('hidden');
+        }
+        function tutupModalLogoutAdmin() {
+            const modal = document.getElementById('modal-logout-admin');
+            if (modal) modal.classList.add('hidden');
+        }
+    </script>
 
     @stack('scripts')
 </body>

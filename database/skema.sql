@@ -55,6 +55,7 @@ CREATE TABLE lapangan (
     foto_gor_galeri JSON NULL COMMENT 'Galeri foto GOR (min 3, maks 5)',
     foto_court VARCHAR(255) NULL COMMENT 'URL Cloudinary foto spesifik court',
     foto_court_galeri JSON NULL COMMENT 'Galeri foto court spesifik (min 1, maks 3)',
+    cabang_olahraga JSON NULL COMMENT 'Daftar multi-cabang olahraga GOR (JSON array)',
     deskripsi TEXT NULL,
     aturan_venue TEXT NULL,
     catatan TEXT NULL COMMENT 'Catatan info venue untuk penyewa',

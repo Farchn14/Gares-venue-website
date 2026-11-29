@@ -33,6 +33,7 @@ class Lapangan extends Model
         'foto_gor_galeri',
         'foto_court',
         'foto_court_galeri',
+        'cabang_olahraga',
         'deskripsi',
         'aturan_venue',
         'catatan',
@@ -53,6 +54,7 @@ class Lapangan extends Model
             'fasilitas' => 'array',
             'foto_gor_galeri' => 'array',
             'foto_court_galeri' => 'array',
+            'cabang_olahraga' => 'array',
             'durasi_menit' => 'integer',
         ];
     }
@@ -88,6 +90,24 @@ class Lapangan extends Model
             }
         }
         return array_values($photos);
+    }
+
+    /**
+     * Mendapatkan daftar seluruh cabang olahraga yang tersedia di GOR/court ini.
+     * Menggabungkan cabang_olahraga (array) dengan nama dari relasi jenisLapangan.
+     */
+    public function getDaftarCabangOlahragaAttribute(): array
+    {
+        $list = is_array($this->cabang_olahraga) ? $this->cabang_olahraga : [];
+        if ($this->relationLoaded('jenisLapangan') && $this->jenisLapangan) {
+            $list[] = $this->jenisLapangan->nama;
+        } elseif ($this->jenis_lapangan_id) {
+            $jl = $this->jenisLapangan;
+            if ($jl) {
+                $list[] = $jl->nama;
+            }
+        }
+        return array_values(array_unique(array_filter($list)));
     }
 
     /**

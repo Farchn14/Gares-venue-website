@@ -107,12 +107,11 @@
                                 </a>
                             @endif
 
-                            <form method="POST" action="{{ route('logout') }}" class="pt-1 mt-1 border-t border-slate-100">
-                                @csrf
-                                <button type="submit" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#EB2F33] hover:bg-red-50 rounded-xl transition-colors">
+                            <div class="pt-1 mt-1 border-t border-slate-100">
+                                <button type="button" onclick="bukaModalLogoutPenyewa()" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#EB2F33] hover:bg-red-50 rounded-xl transition-colors cursor-pointer">
                                     <i class="ri-logout-box-r-line text-sm"></i> Keluar
                                 </button>
-                            </form>
+                            </div>
                         </div>
                     @else
                         <a href="{{ route('login') }}" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-white bg-[#2C99D6] hover:bg-[#2284bc] active:scale-95 shadow-sm transition-all" title="Masuk / Daftar Akun">
@@ -317,6 +316,41 @@
             }
         }
         document.addEventListener('DOMContentLoaded', initCookieBanner);
+    </script>
+
+    <!-- Modal Konfirmasi Logout Penyewa -->
+    <div id="modal-logout-penyewa" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-sm w-full shadow-2xl border border-slate-200 text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#EB2F33] flex items-center justify-center text-2xl mx-auto shadow-inner">
+                <i class="ri-logout-box-r-line"></i>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-base font-bold text-slate-900">Konfirmasi Keluar Akun</h3>
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    Apakah Anda yakin ingin keluar dari akun Garés Anda saat ini?
+                </p>
+            </div>
+            <form method="POST" action="{{ route('logout') }}" class="flex items-center justify-center gap-3 pt-2">
+                @csrf
+                <button type="button" onclick="tutupModalLogoutPenyewa()" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-red-700 active:scale-95 text-white text-xs font-bold shadow-md shadow-red-200 transition-all cursor-pointer">
+                    Keluar
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function bukaModalLogoutPenyewa() {
+            const modal = document.getElementById('modal-logout-penyewa');
+            if (modal) modal.classList.remove('hidden');
+        }
+        function tutupModalLogoutPenyewa() {
+            const modal = document.getElementById('modal-logout-penyewa');
+            if (modal) modal.classList.add('hidden');
+        }
     </script>
 
     @stack('scripts')

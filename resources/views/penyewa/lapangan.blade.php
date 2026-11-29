@@ -116,12 +116,16 @@
 
                 <!-- Card Content -->
                 <div class="p-5 flex-1 flex flex-col justify-between space-y-3">
-                    <!-- Category Pill & Star Rating -->
-                    <div class="flex items-center justify-between">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-[#2C99D6]">
-                            {{ $lap->jenisLapangan->nama ?? 'Olahraga' }}
-                        </span>
-                        <div class="flex items-center gap-1 text-xs font-bold text-amber-500">
+                    <!-- Category Pills & Star Rating -->
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            @foreach($lap->daftar_cabang_olahraga as $cabang)
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 text-[#2C99D6]">
+                                    {{ $cabang }}
+                                </span>
+                            @endforeach
+                        </div>
+                        <div class="flex items-center gap-1 text-xs font-bold text-amber-500 shrink-0">
                             <i class="ri-star-fill text-amber-400"></i>
                             <span class="text-slate-700">{{ $rating }}</span>
                         </div>

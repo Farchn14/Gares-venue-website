@@ -43,41 +43,40 @@
                 </div>
             </div>
 
-            <!-- Upload Thumbnail Utama GOR (Drag & Drop + Preview + Modal Zoom + Hapus) -->
+            <!-- Upload Galeri Foto GOR (Min 3, Max 5 Foto) -->
             <div>
-                <label class="block text-xs font-bold text-slate-700 mb-2">Foto Thumbnail Utama GOR <span class="text-[#EB2F33]">*</span></label>
-                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                    <!-- Dropzone -->
-                    <div id="thumb-dropzone"
-                         onclick="document.getElementById('thumb-file-input').click()"
-                         class="flex-1 w-full border-2 border-dashed border-slate-200 hover:border-[#2C99D6] rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-sky-50/30 group">
-                        <input type="file" id="thumb-file-input" name="foto_thumbnail" accept="image/*" class="sr-only" onchange="handleThumbnailSelect(this)">
-                        <input type="hidden" id="thumb-url-input" name="foto_thumbnail_url" value="{{ old('foto_thumbnail_url', $venue?->foto_thumbnail) }}">
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-xs font-bold text-slate-700">
+                        Foto Galeri GOR / Venue <span class="text-[#EB2F33]">*</span>
+                        <span class="font-normal text-slate-400 ml-1">(Minimal 3, Maksimal 5 Foto)</span>
+                    </label>
+                    <span id="gor-photos-counter" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
+                        0 / 5 Foto
+                    </span>
+                </div>
 
-                        <div class="w-12 h-12 rounded-2xl bg-white border border-slate-200 text-[#2C99D6] flex items-center justify-center text-2xl mx-auto shadow-2xs group-hover:scale-105 transition-transform">
-                            <i class="ri-upload-cloud-2-line"></i>
-                        </div>
-                        <p class="text-xs font-bold text-slate-700 mt-2">
-                            Klik untuk memilih file atau <span class="text-[#2C99D6]">Drag & Drop</span> gambar ke sini
-                        </p>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Format JPG, PNG, WEBP maks 5MB</p>
+                <input type="hidden" id="gor-galeri-urls" name="foto_gor_galeri_urls" value="{{ old('foto_gor_galeri_urls', implode(',', $venue?->daftar_foto_gor ?? [])) }}">
+                <input type="hidden" id="thumb-url-input" name="foto_thumbnail_url" value="{{ old('foto_thumbnail_url', $venue?->foto_thumbnail) }}">
+
+                <div class="flex flex-col md:flex-row items-start gap-4">
+                    <!-- Thumbnail Strip di Kiri dengan Ikon Hapus (x) -->
+                    <div id="gor-thumbnails-strip" class="flex flex-wrap items-center gap-3 shrink-0">
+                        <!-- Di-render dinamis via JavaScript renderGorThumbnails() -->
                     </div>
 
-                    <!-- Kotak Preview Kecil -->
-                    <div id="thumb-preview-box" class="{{ !empty($venue?->foto_thumbnail) ? '' : 'hidden' }} relative w-36 h-28 rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0 shadow-2xs group">
-                        <img id="thumb-preview-img" src="{{ $venue?->foto_thumbnail ?: '#' }}" alt="Preview Thumbnail"
-                             onclick="openImageModal(this.src, 'Foto Thumbnail GOR')"
-                             class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform" title="Klik untuk perbesar">
+                    <!-- Dropzone Ringkas GOR -->
+                    <div id="gor-dropzone"
+                         onclick="triggerGorFileInput()"
+                         class="flex-1 w-full border-2 border-dashed border-slate-200 hover:border-[#2C99D6] rounded-2xl p-5 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-sky-50/30 group">
+                        <input type="file" id="gor-file-input" name="foto_gor_galeri[]" accept="image/*" multiple class="sr-only" onchange="handleGorFilesSelect(this)">
 
-                        <!-- Overlay Hover Action -->
-                        <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                            <button type="button" onclick="openImageModal(document.getElementById('thumb-preview-img').src, 'Foto Thumbnail GOR')" class="w-8 h-8 rounded-full bg-white text-slate-800 flex items-center justify-center text-sm shadow-md" title="Perbesar">
-                                <i class="ri-zoom-in-line"></i>
-                            </button>
-                            <button type="button" onclick="removeThumbnail()" class="w-8 h-8 rounded-full bg-[#EB2F33] text-white flex items-center justify-center text-sm shadow-md" title="Hapus Foto">
-                                <i class="ri-delete-bin-line"></i>
-                            </button>
+                        <div class="w-10 h-10 rounded-xl bg-white border border-slate-200 text-[#2C99D6] flex items-center justify-center text-xl mx-auto shadow-2xs group-hover:scale-105 transition-transform">
+                            <i class="ri-upload-cloud-2-line"></i>
                         </div>
+                        <p class="text-xs font-bold text-slate-700 mt-2" id="gor-dropzone-label">
+                            Pilih atau <span class="text-[#2C99D6]">Drag & Drop</span> foto GOR
+                        </p>
+                        <p class="text-[11px] text-slate-400 mt-0.5" id="gor-dropzone-sub">Format JPG, PNG, WEBP maks 5MB (Maks 5 foto)</p>
                     </div>
                 </div>
             </div>
@@ -103,6 +102,28 @@
                         <option value="maintenance" {{ old('status', $venue?->status) === 'maintenance' ? 'selected' : '' }}>Maintenance (Dalam Perawatan)</option>
                         <option value="nonaktif" {{ old('status', $venue?->status) === 'nonaktif' ? 'selected' : '' }}>Nonaktif (Tutup Sementara)</option>
                     </select>
+                </div>
+            </div>
+
+            <!-- Cabang Olahraga Tersedia di GOR (Multi-Select Chips) -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                    Cabang Olahraga yang Tersedia di Venue <span class="text-[#EB2F33]">*</span>
+                    <span class="font-normal text-slate-400 ml-1">(Pilih satu atau lebih cabang olahraga yang disediakan GOR ini)</span>
+                </label>
+                <div class="flex flex-wrap gap-2.5 pt-1">
+                    @foreach($categories as $cat)
+                        @php
+                            $isSelected = in_array($cat->nama, old('cabang_olahraga', $selectedCabangOlahraga ?? []));
+                        @endphp
+                        <label class="cursor-pointer select-none">
+                            <input type="checkbox" name="cabang_olahraga[]" value="{{ $cat->nama }}" {{ $isSelected ? 'checked' : '' }} class="sr-only peer">
+                            <div class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 peer-checked:border-[#2C99D6] peer-checked:bg-sky-50 peer-checked:text-[#0F5B85] peer-checked:shadow-2xs transition-all flex items-center gap-1.5 hover:border-slate-300">
+                                <i class="ri-check-line text-sm hidden peer-checked:inline-block text-[#2C99D6]"></i>
+                                <span>{{ $cat->nama }}</span>
+                            </div>
+                        </label>
+                    @endforeach
                 </div>
             </div>
 
@@ -298,8 +319,8 @@
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="addNewCourt()"
                             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C99D6] hover:bg-[#2380b5] text-white text-xs font-bold transition-all shadow-2xs cursor-pointer">
-                        <i class="ri-add-line"></i>
-                        <span>+ Tambah Court</span>
+                        <i class="ri-add-line text-base"></i>
+                        <span>Tambah Court</span>
                     </button>
                     <button type="button" id="btn-delete-court" onclick="deleteCurrentCourt()"
                             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-[#EB2F33] text-xs font-bold border border-red-100 transition-colors cursor-pointer">
@@ -397,6 +418,9 @@
     let courtsData = [];
     let currentActiveCourtIndex = 0;
 
+    // State Galeri Foto GOR (Min 3, Max 5)
+    let activeGorPhotos = @json($venue?->daftar_foto_gor ?? ($venue?->foto_thumbnail ? [$venue->foto_thumbnail] : []));
+
     // Galeri gambar untuk modal slide zoom
     let galleryImages = [];
     let currentGalleryIndex = 0;
@@ -409,6 +433,8 @@
                 const wkEndSiang = c.tarif?.find(t => t.jenis_hari === 'weekend' && t.jenis_waktu === 'siang')?.harga;
                 const wkEndMalam = c.tarif?.find(t => t.jenis_hari === 'weekend' && t.jenis_waktu === 'malam')?.harga;
 
+                const cPhotos = (c.daftar_foto_court && c.daftar_foto_court.length) ? c.daftar_foto_court : (c.foto_court ? [c.foto_court] : []);
+
                 return {
                     id: c.id,
                     nama_court: c.nama_court,
@@ -418,6 +444,8 @@
                     luas_court: c.luas_court || '',
                     status: c.status || 'aktif',
                     foto_court_url: c.foto_court || '',
+                    photos: [...cPhotos],
+                    foto_court_galeri_urls: cPhotos.join(','),
                     tarif_weekday_siang: wkSiang || '',
                     tarif_weekday_malam: wkMalam || '',
                     tarif_weekend_siang: wkEndSiang || '',
@@ -435,6 +463,8 @@
                 luas_court: '15m x 7m',
                 status: 'aktif',
                 foto_court_url: '',
+                photos: [],
+                foto_court_galeri_urls: '',
                 tarif_weekday_siang: '',
                 tarif_weekday_malam: '',
                 tarif_weekend_siang: '',
@@ -442,9 +472,11 @@
             }];
         }
 
+        renderGorThumbnails();
         renderCourtPanels();
         updateCourtNavigation();
         setupDragAndDrop();
+        setupFormSubmitValidation();
     });
 
     // -------------------------------------------------------------
@@ -535,32 +567,36 @@
                         </div>
                     </div>
 
-                    <!-- Upload Foto Court Spesifik (Drag & Drop + Preview Kecil + Modal Zoom + Hapus) -->
+                    <!-- Upload Foto Spesifik Court (Min 1, Maks 3 Foto) -->
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-2">Foto Spesifik Court Ini</label>
-                        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                            <div class="flex-1 w-full border-2 border-dashed border-slate-200 hover:border-[#2C99D6] rounded-2xl p-4 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-sky-50/30 group"
-                                 onclick="document.getElementById('court-file-${idx}').click()">
-                                <input type="file" id="court-file-${idx}" name="courts[${idx}][foto_court]" accept="image/*" class="sr-only" onchange="handleCourtPhotoSelect(${idx}, this)">
-                                <input type="hidden" id="court-url-${idx}" name="courts[${idx}][foto_court_url]" value="${court.foto_court_url}">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="block text-xs font-bold text-slate-700">
+                                Foto Court Ini <span class="text-[#EB2F33]">*</span>
+                                <span class="font-normal text-slate-400 ml-1">(Minimal 1, Maksimal 3 Foto)</span>
+                            </label>
+                            <span id="court-photos-counter-${idx}" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
+                                ${(court.photos ? court.photos.length : (court.foto_court_url ? 1 : 0))} / 3 Foto
+                            </span>
+                        </div>
 
-                                <i class="ri-image-add-line text-2xl text-[#2C99D6]"></i>
-                                <p class="text-xs font-bold text-slate-700 mt-1">Pilih atau Drag & Drop foto court</p>
+                        <input type="hidden" id="court-galeri-urls-${idx}" name="courts[${idx}][foto_court_galeri_urls]" value="${escapeHtml(court.foto_court_galeri_urls || (court.photos ? court.photos.join(',') : (court.foto_court_url || '')))}">
+                        <input type="hidden" id="court-url-${idx}" name="courts[${idx}][foto_court_url]" value="${court.foto_court_url || ''}">
+
+                        <div class="flex flex-col sm:flex-row items-start gap-4">
+                            <!-- Thumbnails Strip di Kiri dengan Ikon (x) Hapus -->
+                            <div id="court-thumbnails-strip-${idx}" class="flex flex-wrap items-center gap-2.5 shrink-0">
+                                <!-- Di-render via renderCourtThumbnails(${idx}) -->
                             </div>
 
-                            <div id="court-preview-box-${idx}" class="${court.foto_court_url ? '' : 'hidden'} relative w-32 h-24 rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0 shadow-2xs group">
-                                <img id="court-preview-img-${idx}" src="${court.foto_court_url || '#'}" alt="Preview Court"
-                                     onclick="openImageModal(this.src, 'Foto Court ${escapeHtml(court.nama_court)}')"
-                                     class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform" title="Klik untuk perbesar">
+                            <!-- Dropzone Ringkas Court -->
+                            <div id="court-dropzone-${idx}"
+                                 onclick="triggerCourtFileInput(${idx})"
+                                 class="flex-1 w-full border-2 border-dashed border-slate-200 hover:border-[#2C99D6] rounded-2xl p-4 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-sky-50/30 group">
+                                <input type="file" id="court-file-${idx}" name="courts[${idx}][foto_court_galeri][]" accept="image/*" multiple class="sr-only" onchange="handleCourtFilesSelect(${idx}, this)">
 
-                                <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                    <button type="button" onclick="openImageModal(document.getElementById('court-preview-img-${idx}').src, 'Foto Court ${escapeHtml(court.nama_court)}')" class="w-7 h-7 rounded-full bg-white text-slate-800 flex items-center justify-center text-xs shadow-md">
-                                        <i class="ri-zoom-in-line"></i>
-                                    </button>
-                                    <button type="button" onclick="removeCourtPhoto(${idx})" class="w-7 h-7 rounded-full bg-[#EB2F33] text-white flex items-center justify-center text-xs shadow-md">
-                                        <i class="ri-delete-bin-line"></i>
-                                    </button>
-                                </div>
+                                <i class="ri-image-add-line text-2xl text-[#2C99D6]"></i>
+                                <p class="text-xs font-bold text-slate-700 mt-1" id="court-dropzone-label-${idx}">Pilih atau Drag & Drop foto court</p>
+                                <p class="text-[10px] text-slate-400" id="court-dropzone-sub-${idx}">Maksimal 3 foto (Format JPG, PNG, WEBP)</p>
                             </div>
                         </div>
                     </div>
@@ -605,6 +641,9 @@
 
         wrapper.innerHTML = panelsHtml;
         tabsContainer.innerHTML = tabsHtml;
+
+        // Render thumbnail foto tiap court
+        courtsData.forEach((_, idx) => renderCourtThumbnails(idx));
     }
 
     function selectCourtTab(index) {
@@ -773,92 +812,275 @@
     }
 
     // -------------------------------------------------------------
-    // UPLOAD FOTO & PREVIEW & DRAG-AND-DROP
+    // UPLOAD FOTO & PREVIEW & DRAG-AND-DROP (GOR & COURTS)
     // -------------------------------------------------------------
-    function setupDragAndDrop() {
-        const dropzone = document.getElementById('thumb-dropzone');
-        if (!dropzone) return;
-
-        ['dragenter', 'dragover'].forEach(eventName => {
-            dropzone.addEventListener(eventName, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                dropzone.classList.add('border-[#2C99D6]', 'bg-sky-50/50');
-            }, false);
-        });
-
-        ['dragleave', 'drop'].forEach(eventName => {
-            dropzone.addEventListener(eventName, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                dropzone.classList.remove('border-[#2C99D6]', 'bg-sky-50/50');
-            }, false);
-        });
-
-        dropzone.addEventListener('drop', (e) => {
-            const dt = e.dataTransfer;
-            const files = dt.files;
-            if (files.length > 0) {
-                const fileInput = document.getElementById('thumb-file-input');
-                fileInput.files = files;
-                handleThumbnailSelect(fileInput);
-            }
-        });
+    function triggerGorFileInput() {
+        if (activeGorPhotos.length >= 5) {
+            alert('Maksimal 5 foto untuk galeri GOR telah tercapai. Hapus salah satu foto terlebih dahulu untuk menggantinya.');
+            return;
+        }
+        document.getElementById('gor-file-input').click();
     }
 
-    function handleThumbnailSelect(input) {
-        if (input.files && input.files[0]) {
-            const file = input.files[0];
+    function handleGorFilesSelect(input) {
+        if (!input.files || input.files.length === 0) return;
+        const availableSlots = 5 - activeGorPhotos.length;
+        if (availableSlots <= 0) return;
+
+        const filesToProcess = Array.from(input.files).slice(0, availableSlots);
+        let loadedCount = 0;
+
+        filesToProcess.forEach(file => {
             const reader = new FileReader();
             reader.onload = function(e) {
-                const previewImg = document.getElementById('thumb-preview-img');
-                const previewBox = document.getElementById('thumb-preview-box');
-                previewImg.src = e.target.result;
-                previewBox.classList.remove('hidden');
-                updateGalleryImages();
-            }
+                if (activeGorPhotos.length < 5) {
+                    activeGorPhotos.push(e.target.result);
+                }
+                loadedCount++;
+                if (loadedCount === filesToProcess.length) {
+                    renderGorThumbnails();
+                }
+            };
             reader.readAsDataURL(file);
-        }
+        });
     }
 
-    function removeThumbnail() {
-        document.getElementById('thumb-file-input').value = '';
-        document.getElementById('thumb-url-input').value = '';
-        document.getElementById('thumb-preview-img').src = '#';
-        document.getElementById('thumb-preview-box').classList.add('hidden');
+    function renderGorThumbnails() {
+        const strip = document.getElementById('gor-thumbnails-strip');
+        const counter = document.getElementById('gor-photos-counter');
+        const urlsInput = document.getElementById('gor-galeri-urls');
+        const thumbInput = document.getElementById('thumb-url-input');
+        const dropzone = document.getElementById('gor-dropzone');
+        const dropzoneLabel = document.getElementById('gor-dropzone-label');
+        const dropzoneSub = document.getElementById('gor-dropzone-sub');
+
+        if (!strip) return;
+
+        let html = '';
+        activeGorPhotos.forEach((src, idx) => {
+            html += `
+                <div class="relative w-24 h-20 sm:w-28 sm:h-24 rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shadow-2xs group shrink-0">
+                    <img src="${src}" alt="Foto GOR ${idx + 1}"
+                         onclick="openImageModal('${src}', 'Foto GOR ${idx + 1}')"
+                         class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform" title="Klik untuk perbesar">
+
+                    ${idx === 0 ? '<span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#2C99D6] text-white">Utama</span>' : ''}
+
+                    <button type="button" onclick="removeGorPhoto(${idx})"
+                            class="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center text-xs shadow-md transition-transform hover:scale-110 cursor-pointer"
+                            title="Hapus foto ini">
+                        <i class="ri-close-line"></i>
+                    </button>
+                </div>
+            `;
+        });
+
+        strip.innerHTML = html;
+
+        if (counter) {
+            counter.innerText = `${activeGorPhotos.length} / 5 Foto`;
+            if (activeGorPhotos.length < 3) {
+                counter.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-mono border border-amber-200';
+            } else {
+                counter.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono border border-emerald-200';
+            }
+        }
+
+        if (urlsInput) {
+            urlsInput.value = activeGorPhotos.join(',');
+        }
+        if (thumbInput) {
+            thumbInput.value = activeGorPhotos[0] || '';
+        }
+
+        if (dropzone) {
+            if (activeGorPhotos.length >= 5) {
+                dropzone.classList.add('opacity-50', 'bg-slate-100', 'cursor-not-allowed');
+                dropzone.classList.remove('hover:border-[#2C99D6]', 'hover:bg-sky-50/30', 'cursor-pointer');
+                if (dropzoneLabel) dropzoneLabel.innerHTML = '<span class="text-slate-400 font-bold">Maksimal 5 foto telah tercapai</span>';
+                if (dropzoneSub) dropzoneSub.innerText = 'Hapus salah satu foto jika ingin mengganti';
+            } else {
+                dropzone.classList.remove('opacity-50', 'bg-slate-100', 'cursor-not-allowed');
+                dropzone.classList.add('hover:border-[#2C99D6]', 'hover:bg-sky-50/30', 'cursor-pointer');
+                if (dropzoneLabel) dropzoneLabel.innerHTML = 'Pilih atau <span class="text-[#2C99D6]">Drag & Drop</span> foto GOR';
+                if (dropzoneSub) dropzoneSub.innerText = `Format JPG, PNG, WEBP (tersisa ${5 - activeGorPhotos.length} slot)`;
+            }
+        }
+
         updateGalleryImages();
     }
 
-    function handleCourtPhotoSelect(idx, input) {
-        if (input.files && input.files[0]) {
-            const file = input.files[0];
+    function removeGorPhoto(index) {
+        activeGorPhotos.splice(index, 1);
+        renderGorThumbnails();
+    }
+
+    // --- Court Photos Handlers ---
+    function triggerCourtFileInput(courtIdx) {
+        const c = courtsData[courtIdx];
+        const photos = c.photos || [];
+        if (photos.length >= 3) {
+            alert('Maksimal 3 foto untuk court ini telah tercapai.');
+            return;
+        }
+        const fileInput = document.getElementById(`court-file-${courtIdx}`);
+        if (fileInput) fileInput.click();
+    }
+
+    function handleCourtFilesSelect(courtIdx, input) {
+        if (!input.files || input.files.length === 0) return;
+        const c = courtsData[courtIdx];
+        if (!c.photos) c.photos = [];
+
+        const availableSlots = 3 - c.photos.length;
+        if (availableSlots <= 0) return;
+
+        const filesToProcess = Array.from(input.files).slice(0, availableSlots);
+        let loadedCount = 0;
+
+        filesToProcess.forEach(file => {
             const reader = new FileReader();
             reader.onload = function(e) {
-                const previewImg = document.getElementById(`court-preview-img-${idx}`);
-                const previewBox = document.getElementById(`court-preview-box-${idx}`);
-                if (previewImg && previewBox) {
-                    previewImg.src = e.target.result;
-                    previewBox.classList.remove('hidden');
-                    courtsData[idx].foto_court_url = e.target.result;
-                    updateGalleryImages();
+                if (c.photos.length < 3) {
+                    c.photos.push(e.target.result);
+                }
+                loadedCount++;
+                if (loadedCount === filesToProcess.length) {
+                    renderCourtThumbnails(courtIdx);
+                }
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function renderCourtThumbnails(courtIdx) {
+        const c = courtsData[courtIdx];
+        if (!c) return;
+        if (!c.photos) {
+            c.photos = c.foto_court_url ? [c.foto_court_url] : [];
+        }
+
+        const strip = document.getElementById(`court-thumbnails-strip-${courtIdx}`);
+        const counter = document.getElementById(`court-photos-counter-${courtIdx}`);
+        const urlsInput = document.getElementById(`court-galeri-urls-${courtIdx}`);
+        const mainUrlInput = document.getElementById(`court-url-${courtIdx}`);
+        const dropzone = document.getElementById(`court-dropzone-${courtIdx}`);
+        const dropzoneLabel = document.getElementById(`court-dropzone-label-${courtIdx}`);
+        const dropzoneSub = document.getElementById(`court-dropzone-sub-${courtIdx}`);
+
+        if (strip) {
+            let html = '';
+            c.photos.forEach((src, pIdx) => {
+                html += `
+                    <div class="relative w-20 h-16 rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shadow-2xs group shrink-0">
+                        <img src="${src}" alt="Foto Court"
+                             onclick="openImageModal('${src}', 'Foto Court ${escapeHtml(c.nama_court)}')"
+                             class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform" title="Klik untuk perbesar">
+
+                        <button type="button" onclick="removeCourtPhotoItem(${courtIdx}, ${pIdx})"
+                                class="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center text-[10px] shadow-md transition-transform hover:scale-110 cursor-pointer"
+                                title="Hapus foto ini">
+                            <i class="ri-close-line"></i>
+                        </button>
+                    </div>
+                `;
+            });
+            strip.innerHTML = html;
+        }
+
+        if (counter) {
+            counter.innerText = `${c.photos.length} / 3 Foto`;
+            counter.className = (c.photos.length < 1)
+                ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-mono border border-amber-200'
+                : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono border border-emerald-200';
+        }
+
+        if (urlsInput) {
+            urlsInput.value = c.photos.join(',');
+        }
+        if (mainUrlInput) {
+            mainUrlInput.value = c.photos[0] || '';
+            c.foto_court_url = c.photos[0] || '';
+        }
+
+        if (dropzone) {
+            if (c.photos.length >= 3) {
+                dropzone.classList.add('opacity-50', 'bg-slate-100', 'cursor-not-allowed');
+                dropzone.classList.remove('hover:border-[#2C99D6]', 'hover:bg-sky-50/30', 'cursor-pointer');
+                if (dropzoneLabel) dropzoneLabel.innerHTML = '<span class="text-slate-400 font-bold">Maksimal 3 foto tercapai</span>';
+                if (dropzoneSub) dropzoneSub.innerText = 'Hapus foto untuk mengganti';
+            } else {
+                dropzone.classList.remove('opacity-50', 'bg-slate-100', 'cursor-not-allowed');
+                dropzone.classList.add('hover:border-[#2C99D6]', 'hover:bg-sky-50/30', 'cursor-pointer');
+                if (dropzoneLabel) dropzoneLabel.innerHTML = 'Pilih atau Drag & Drop foto court';
+                if (dropzoneSub) dropzoneSub.innerText = `Maksimal 3 foto (tersisa ${3 - c.photos.length} slot)`;
+            }
+        }
+
+        updateGalleryImages();
+    }
+
+    function removeCourtPhotoItem(courtIdx, photoIdx) {
+        const c = courtsData[courtIdx];
+        if (c && c.photos) {
+            c.photos.splice(photoIdx, 1);
+            renderCourtThumbnails(courtIdx);
+        }
+    }
+
+    function setupDragAndDrop() {
+        const gorDropzone = document.getElementById('gor-dropzone');
+        if (gorDropzone) {
+            ['dragenter', 'dragover'].forEach(eventName => {
+                gorDropzone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    gorDropzone.classList.add('border-[#2C99D6]', 'bg-sky-50/50');
+                }, false);
+            });
+            ['dragleave', 'drop'].forEach(eventName => {
+                gorDropzone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    gorDropzone.classList.remove('border-[#2C99D6]', 'bg-sky-50/50');
+                }, false);
+            });
+            gorDropzone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                if (dt.files && dt.files.length > 0) {
+                    const input = document.getElementById('gor-file-input');
+                    input.files = dt.files;
+                    handleGorFilesSelect(input);
+                }
+            });
+        }
+    }
+
+    function setupFormSubmitValidation() {
+        const form = document.getElementById('venue-form');
+        if (!form) return;
+
+        form.addEventListener('submit', function(e) {
+            // Validasi foto GOR minimal 3
+            if (activeGorPhotos.length < 3) {
+                e.preventDefault();
+                alert('Foto galeri GOR minimal 3 foto (saat ini ' + activeGorPhotos.length + ' foto). Silakan tambahkan minimal 3 foto.');
+                window.scrollTo({ top: 100, behavior: 'smooth' });
+                return false;
+            }
+
+            // Validasi tiap court minimal 1 foto
+            for (let i = 0; i < courtsData.length; i++) {
+                const c = courtsData[i];
+                const pCount = (c.photos ? c.photos.length : (c.foto_court_url ? 1 : 0));
+                if (pCount < 1) {
+                    e.preventDefault();
+                    selectCourtTab(i);
+                    alert(`Court "${c.nama_court || 'Court ' + (i + 1)}" wajib memiliki minimal 1 foto.`);
+                    return false;
                 }
             }
-            reader.readAsDataURL(file);
-        }
-    }
-
-    function removeCourtPhoto(idx) {
-        const fileInput = document.getElementById(`court-file-${idx}`);
-        const urlInput = document.getElementById(`court-url-${idx}`);
-        const previewImg = document.getElementById(`court-preview-img-${idx}`);
-        const previewBox = document.getElementById(`court-preview-box-${idx}`);
-
-        if (fileInput) fileInput.value = '';
-        if (urlInput) urlInput.value = '';
-        if (previewImg) previewImg.src = '#';
-        if (previewBox) previewBox.classList.add('hidden');
-        if (courtsData[idx]) courtsData[idx].foto_court_url = '';
-        updateGalleryImages();
+        });
     }
 
     // -------------------------------------------------------------

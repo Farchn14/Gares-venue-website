@@ -165,7 +165,7 @@
                 <div class="pt-4 border-t border-slate-100">
                     <p class="text-xs font-semibold text-slate-400 mb-3">Klik slot Ready untuk booking offline atau Booked untuk rincian:</p>
                     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                        @foreach($court['slots'] as $slot)
+                        @forelse($court['slots'] as $slot)
                             @if($slot['is_booked'])
                                 <!-- Slot Booked: Klik untuk Lihat Detail Pemesanan -->
                                 <div onclick="openDetailModal({{ $slot['booking_id'] }})"
@@ -175,16 +175,6 @@
                                     <p class="text-xs font-bold text-slate-800 my-0.5">{{ $slot['time_str'] }}</p>
                                     <p class="text-xs font-bold text-[#0F5B85] truncate mt-1">
                                         {{ $slot['status_label'] }}
-                                    </p>
-                                </div>
-                            @elseif(!empty($slot['is_terlewat']))
-                                <!-- Slot Terlewat: Waktu sudah lewat hari ini, tidak bisa dibooking -->
-                                <div class="p-3.5 rounded-2xl border border-slate-200/60 bg-slate-50 text-center text-slate-300 cursor-not-allowed select-none"
-                                     title="Sesi ini telah terlewat">
-                                    <p class="text-[10px] text-slate-300 font-medium">{{ $slot['duration'] }}</p>
-                                    <p class="text-xs font-semibold text-slate-400 my-0.5">{{ $slot['time_str'] }}</p>
-                                    <p class="text-xs font-bold text-slate-400 mt-1">
-                                        Terlewat
                                     </p>
                                 </div>
                             @else
@@ -200,7 +190,12 @@
                                     </p>
                                 </div>
                             @endif
-                        @endforeach
+                        @empty
+                            <div class="col-span-full py-6 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                                <i class="ri-time-line text-lg block mb-1 text-slate-300"></i>
+                                <span>Tidak ada sesi jadwal tersisa untuk tanggal ini.</span>
+                            </div>
+                        @endforelse
                     </div>
                 </div>
             </div>
@@ -707,6 +702,7 @@
 
             let slotsHtml = '';
             court.slots.forEach(slot => {
+                if (slot.is_terlewat) return;
                 if (slot.is_booked) {
                     slotsHtml += `
                         <div onclick="openDetailModal(${slot.booking_id})"
@@ -716,17 +712,6 @@
                             <p class="text-xs font-bold text-slate-800 my-0.5">${slot.time_str}</p>
                             <p class="text-xs font-bold text-[#0F5B85] truncate mt-1">
                                 ${slot.status_label}
-                            </p>
-                        </div>
-                    `;
-                } else if (slot.is_terlewat) {
-                    slotsHtml += `
-                        <div class="p-3.5 rounded-2xl border border-slate-200/60 bg-slate-50 text-center text-slate-300 cursor-not-allowed select-none"
-                             title="Sesi ini telah terlewat">
-                            <p class="text-[10px] text-slate-300 font-medium">${slot.duration}</p>
-                            <p class="text-xs font-semibold text-slate-400 my-0.5">${slot.time_str}</p>
-                            <p class="text-xs font-bold text-slate-400 mt-1">
-                                Terlewat
                             </p>
                         </div>
                     `;
@@ -745,6 +730,15 @@
                     `;
                 }
             });
+
+            if (!slotsHtml) {
+                slotsHtml = `
+                    <div class="col-span-full py-6 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                        <i class="ri-time-line text-lg block mb-1 text-slate-300"></i>
+                        <span>Tidak ada sesi jadwal tersisa untuk tanggal ini.</span>
+                    </div>
+                `;
+            }
 
             html += `
                 <div id="court-card-${court.id}" class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-5">
