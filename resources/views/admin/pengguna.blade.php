@@ -246,35 +246,78 @@
     <!-- BAGIAN 3: DAFTAR AKUN ADMINISTRATOR                       -->
     <!-- ========================================================= -->
     <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-2xs space-y-4">
-        <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+        <div class="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
                 <h2 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">Administrator Sistem</h2>
                 <p class="text-xs text-slate-400 mt-0.5">Memiliki hak akses penuh pada master data, tarif, rekapitulasi, dan audit log.</p>
             </div>
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-[#EB2F33] border border-red-200">
-                Super Admin
-            </span>
+            <div class="flex items-center gap-2.5">
+                <span class="px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-[#EB2F33] border border-red-200">
+                    Super Admin
+                </span>
+                <!-- Tombol Hapus Admin Terpilih -->
+                <button type="button" id="btn-batch-delete-admins" onclick="openBatchDeleteAdminsModal()"
+                        class="hidden px-3.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#EB2F33] border border-red-200 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer">
+                    <i class="ri-delete-bin-line"></i>
+                    <span>Hapus (<span id="count-selected-admins">0</span>) Terpilih</span>
+                </button>
+            </div>
         </div>
+
+        <!-- Master Checkbox Pilih Semua Admin -->
+        @if($adminList->where('id', '!=', Auth::id())->count() > 0)
+            <div class="flex items-center justify-between bg-slate-50/80 px-4 py-2.5 rounded-xl border border-slate-200/80 text-xs">
+                <label class="flex items-center gap-2.5 cursor-pointer font-semibold text-slate-700 select-none">
+                    <input type="checkbox" id="check-all-admins" onchange="toggleSelectAllAdmins(this)"
+                           class="w-4 h-4 rounded text-[#EB2F33] focus:ring-[#EB2F33] cursor-pointer">
+                    <span>Pilih Semua Admin (Kecuali Akun Anda Sendiri)</span>
+                </label>
+                <span class="text-[11px] text-slate-400 font-medium">Total: {{ $adminList->count() }} Admin</span>
+            </div>
+        @endif
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             @forelse($adminList as $adm)
-                <div class="p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 flex items-center justify-between gap-3">
+                @php $isSelf = ($adm->id === Auth::id()); @endphp
+                <div class="p-4 rounded-2xl border border-slate-200/90 {{ $isSelf ? 'bg-sky-50/20 ring-2 ring-sky-200' : 'bg-slate-50/50' }} flex items-center justify-between gap-3 relative transition-all">
                     <div class="flex items-center gap-3">
+                        @if($isSelf)
+                            <span class="w-4 h-4 flex items-center justify-center text-slate-300" title="Akun Anda yang sedang aktif (Terkunci &amp; Dilindungi)">
+                                <i class="ri-lock-line text-xs"></i>
+                            </span>
+                        @else
+                            <input type="checkbox" value="{{ $adm->id }}" onchange="updateSelectedAdminsBar()"
+                                   class="admin-cb w-4 h-4 rounded text-[#EB2F33] focus:ring-[#EB2F33] cursor-pointer">
+                        @endif
+
                         <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#EB2F33] to-red-400 text-white flex items-center justify-center font-bold text-xs uppercase shadow-sm shrink-0">
                             {{ strtoupper(substr($adm->nama, 0, 2)) }}
                         </div>
                         <div>
-                            <h4 class="text-sm font-bold text-slate-900">{{ $adm->nama }}</h4>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <h4 class="text-sm font-bold text-slate-900">{{ $adm->nama }}</h4>
+                                @if($isSelf)
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-[#0F5B85] border border-sky-200">
+                                        Akun Anda
+                                    </span>
+                                @endif
+                            </div>
                             <p class="text-[11px] font-mono text-slate-400">&#64;{{ $adm->username }}</p>
-                            <p class="text-xs text-slate-600 mt-0.5">{{ $adm->email }}</p>
+                            <p class="text-xs text-slate-600 mt-0.5 truncate max-w-[170px]">{{ $adm->email }}</p>
                         </div>
                     </div>
 
-                    <div>
+                    <div class="flex items-center gap-1.5">
                         <button type="button" onclick="openEditUserModal({{ json_encode($adm) }})"
-                                class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[#2C99D6] transition-colors" title="Edit Akun Admin">
+                                class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[#2C99D6] transition-colors cursor-pointer" title="Edit Akun Admin">
                             <i class="ri-edit-line text-sm"></i>
                         </button>
+                        @if(!$isSelf)
+                            <button type="button" onclick="confirmDeleteUser({{ $adm->id }}, '{{ addslashes($adm->nama) }}', 'Admin')"
+                                    class="p-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-[#EB2F33] transition-colors cursor-pointer" title="Hapus Akun Admin">
+                                <i class="ri-delete-bin-line text-sm"></i>
+                            </button>
+                        @endif
                     </div>
                 </div>
             @empty
@@ -316,13 +359,19 @@
 
             <!-- Field Pilihan GOR khusus Petugas -->
             <div id="add-gor-container" class="hidden">
-                <label class="block text-xs font-bold text-slate-700 mb-1">Venue / GOR Terikat <span class="text-[#EB2F33]">*</span></label>
-                <select name="gor_kode" id="add-gor-select"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-[#2C99D6] cursor-pointer">
-                    @foreach($gorList as $g)
-                        <option value="{{ $g->gor_kode }}">{{ $g->nama_gor }} ({{ $g->gor_kode }})</option>
-                    @endforeach
-                </select>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Venue / GOR Terikat</label>
+                @if($gorList->isNotEmpty())
+                    <select name="gor_kode" id="add-gor-select"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-[#2C99D6] cursor-pointer">
+                        @foreach($gorList as $g)
+                            <option value="{{ $g->gor_kode }}">{{ $g->nama_gor }} ({{ $g->gor_kode }})</option>
+                        @endforeach
+                    </select>
+                @else
+                    <p class="text-[11px] text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                        Belum ada data GOR / Venue di sistem. Petugas dapat ditautkan ke GOR nanti setelah GOR ditambahkan.
+                    </p>
+                @endif
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -409,13 +458,19 @@
 
             <!-- Field Pilihan GOR jika role Petugas -->
             <div id="edit-gor-container" class="hidden">
-                <label class="block text-xs font-bold text-slate-700 mb-1">Venue / GOR Terikat <span class="text-[#EB2F33]">*</span></label>
-                <select name="gor_kode" id="edit-gor-select"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-[#2C99D6] cursor-pointer">
-                    @foreach($gorList as $g)
-                        <option value="{{ $g->gor_kode }}">{{ $g->nama_gor }} ({{ $g->gor_kode }})</option>
-                    @endforeach
-                </select>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Venue / GOR Terikat</label>
+                @if($gorList->isNotEmpty())
+                    <select name="gor_kode" id="edit-gor-select"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-[#2C99D6] cursor-pointer">
+                        @foreach($gorList as $g)
+                            <option value="{{ $g->gor_kode }}">{{ $g->nama_gor }} ({{ $g->gor_kode }})</option>
+                        @endforeach
+                    </select>
+                @else
+                    <p class="text-[11px] text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                        Belum ada data GOR / Venue di sistem. Petugas dapat ditautkan ke GOR nanti setelah GOR ditambahkan.
+                    </p>
+                @endif
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -557,6 +612,41 @@
     </div>
 </div>
 
+<!-- Modal Konfirmasi Hapus Massal Akun Admin -->
+<div id="modal-batch-delete-admins" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5">
+        <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#EB2F33] flex items-center justify-center text-2xl mx-auto">
+            <i class="ri-delete-bin-2-line"></i>
+        </div>
+
+        <div class="text-center space-y-1.5">
+            <h3 class="text-base font-bold text-slate-900">Konfirmasi Hapus Massal Akun Admin</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                Anda memilih <span id="batch-del-admin-count" class="font-bold text-[#EB2F33]">0</span> akun administrator untuk dihapus.
+                <br>
+                <span class="text-[#EB2F33] font-medium">Tindakan ini permanen. Akun admin Anda sendiri tidak akan ikut terhapus.</span>
+            </p>
+        </div>
+
+        <form id="form-batch-delete-admins" method="POST" action="{{ route('admin.pengguna.destroy_massal') }}" class="space-y-4">
+            @csrf
+            @method('DELETE')
+            <div id="batch-admin-hidden-inputs"></div>
+
+            <div class="flex items-center justify-center gap-3 pt-2">
+                <button type="button" onclick="closeBatchDeleteAdminsModal()"
+                        class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                        class="px-5 py-2.5 rounded-xl bg-[#EB2F33] hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-200 transition-colors cursor-pointer">
+                    Ya, Hapus Admin Terpilih
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @push('scripts')
 <script>
     function toggleGorField(role, containerId) {
@@ -617,8 +707,12 @@
         toggleGorField(user.role, 'edit-gor-container');
 
         const gorSelect = document.getElementById('edit-gor-select');
-        if (gorSelect && user.gor_kode) {
-            gorSelect.value = user.gor_kode;
+        if (gorSelect) {
+            if (user.gor_kode) {
+                gorSelect.value = user.gor_kode;
+            } else if (gorSelect.options.length > 0) {
+                gorSelect.selectedIndex = 0;
+            }
         }
 
         document.getElementById('modal-edit-user').classList.remove('hidden');
@@ -702,6 +796,65 @@
 
     function closeBatchDeleteUsersModal() {
         const modal = document.getElementById('modal-batch-delete-users');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------
+    // Fungsi Hapus Massal Akun Administrator
+    // -------------------------------------------------------------
+    function toggleSelectAllAdmins(master) {
+        const checkboxes = document.querySelectorAll('.admin-cb');
+        checkboxes.forEach(cb => {
+            cb.checked = master.checked;
+        });
+        updateSelectedAdminsBar();
+    }
+
+    function updateSelectedAdminsBar() {
+        const selected = document.querySelectorAll('.admin-cb:checked');
+        const all = document.querySelectorAll('.admin-cb');
+        const master = document.getElementById('check-all-admins');
+        const btnBatch = document.getElementById('btn-batch-delete-admins');
+        const countSpan = document.getElementById('count-selected-admins');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (btnBatch) {
+            if (selected.length > 0) {
+                btnBatch.classList.remove('hidden');
+            } else {
+                btnBatch.classList.add('hidden');
+            }
+        }
+        if (master && all.length > 0) {
+            master.checked = (selected.length === all.length);
+        }
+    }
+
+    function openBatchDeleteAdminsModal() {
+        const selected = document.querySelectorAll('.admin-cb:checked');
+        if (selected.length === 0) return;
+
+        const modal = document.getElementById('modal-batch-delete-admins');
+        const countSpan = document.getElementById('batch-del-admin-count');
+        const container = document.getElementById('batch-admin-hidden-inputs');
+
+        if (countSpan) countSpan.innerText = selected.length;
+        if (container) {
+            container.innerHTML = '';
+            selected.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selected_user_ids[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+        }
+
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeBatchDeleteAdminsModal() {
+        const modal = document.getElementById('modal-batch-delete-admins');
         if (modal) modal.classList.add('hidden');
     }
 </script>

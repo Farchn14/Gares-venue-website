@@ -66,15 +66,57 @@
         </div>
 
         <!-- ========================================================= -->
-        <!-- KOLOM KANAN: INPUT MANUAL & HASIL VERIFIKASI              -->
+        <!-- KOLOM KANAN: UNGGAH GAMBAR, INPUT MANUAL & HASIL VERIFIKASI -->
         <!-- ========================================================= -->
         <div class="lg:col-span-6 space-y-6">
 
-            <!-- Card 1: Input Kode Manual -->
+            <!-- Card 1: Unggah Gambar QR / Barcode E-Ticket -->
+            <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-2xs space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Unggah Gambar QR / Barcode</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Pindai dari berkas gambar (PNG, JPG, SVG, WebP) e-ticket penyewa.</p>
+                    </div>
+                    <div class="w-9 h-9 rounded-xl bg-sky-50 text-[#2C99D6] flex items-center justify-center text-lg">
+                        <i class="ri-image-add-line"></i>
+                    </div>
+                </div>
+
+                <!-- Dropzone Area -->
+                <div id="dropzone-tiket" onclick="document.getElementById('input-upload-tiket').click()"
+                     class="border-2 border-dashed border-slate-200 hover:border-[#2C99D6] hover:bg-sky-50/40 rounded-2xl p-5 text-center cursor-pointer transition-all duration-200 group">
+                    <input type="file" id="input-upload-tiket" accept="image/*,.svg" class="hidden" onchange="handleFileUpload(event)">
+                    
+                    <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-50 group-hover:bg-white text-slate-400 group-hover:text-[#2C99D6] flex items-center justify-center text-2xl transition-colors mb-2.5 shadow-2xs">
+                        <i class="ri-qr-scan-line"></i>
+                    </div>
+                    <p class="text-xs font-bold text-slate-700 group-hover:text-[#2C99D6] transition-colors">
+                        Klik untuk memilih berkas gambar atau seret ke sini
+                    </p>
+                    <p class="text-[11px] text-slate-400 mt-1">
+                        Mendukung PNG, JPG, JPEG, SVG, atau WebP
+                    </p>
+                </div>
+
+                <!-- Status & Preview Berkas -->
+                <div id="upload-preview-box" class="hidden p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="font-medium text-slate-600 truncate max-w-[200px]" id="upload-file-name">-</span>
+                        <button type="button" onclick="resetUploadBox()" class="text-slate-400 hover:text-red-500 text-xs">
+                            <i class="ri-close-line"></i> Batal
+                        </button>
+                    </div>
+                    <div id="upload-status-text" class="text-[11px] text-slate-500">
+                        Memproses gambar...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Input Kode Manual -->
             <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-2xs space-y-4">
                 <div>
                     <h2 class="text-base font-bold text-slate-900">Input Kode Manual</h2>
-                    <p class="text-xs text-slate-400 mt-0.5">Gunakan bila barcode sulit terbaca kamera.</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Gunakan bila barcode sulit terbaca kamera maupun gambar.</p>
                 </div>
 
                 <form id="form-manual-verify" onsubmit="handleManualSubmit(event)" class="space-y-3 pt-1">
@@ -91,7 +133,7 @@
                 </form>
             </div>
 
-            <!-- Card 2: Hasil Verifikasi (Sesuai Wireframe Garés — Scan E-Ticket.png) -->
+            <!-- Card 3: Hasil Verifikasi (Sesuai Wireframe Garés — Scan E-Ticket.png) -->
             <div id="card-hasil-verifikasi" class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-2xs space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                     <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Hasil Verifikasi</span>
@@ -330,9 +372,184 @@
     }
 
     // -------------------------------------------------------------
+    // Penanganan Unggah Gambar QR / Barcode E-Ticket
+    // -------------------------------------------------------------
+    async function handleFileUpload(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        const previewBox = document.getElementById('upload-preview-box');
+        const previewFileName = document.getElementById('upload-file-name');
+        const uploadStatus = document.getElementById('upload-status-text');
+
+        if (previewBox) previewBox.classList.remove('hidden');
+        if (previewFileName) previewFileName.innerText = file.name;
+        if (uploadStatus) {
+            uploadStatus.innerHTML = '<span class="text-sky-600 font-semibold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span> Membaca & mendeteksi barcode dari gambar...</span>';
+        }
+
+        // 1. Jika berkas SVG, baca konten teks secara instan
+        const isSvg = file.name.toLowerCase().endsWith('.svg') || (file.type && file.type.includes('svg'));
+        if (isSvg) {
+            try {
+                const text = await file.text();
+                const match = text.match(/(ETK-[A-Za-z0-9-]+|GRS-[A-Za-z0-9-]+)/i);
+                if (match && match[1]) {
+                    const kode = match[1].toUpperCase();
+                    if (uploadStatus) {
+                        uploadStatus.innerHTML = `<span class="text-emerald-600 font-semibold">Barcode terdeteksi: <strong>${kode}</strong></span>`;
+                    }
+                    verifikasiTiketToServer(kode);
+                    return;
+                }
+            } catch (err) {
+                console.warn('Gagal membaca isi berkas SVG:', err);
+            }
+        }
+
+        // 2. Jika BarcodeDetector API didukung oleh browser
+        if ('BarcodeDetector' in window) {
+            try {
+                const img = new Image();
+                const objectUrl = URL.createObjectURL(file);
+                img.src = objectUrl;
+
+                await new Promise((resolve, reject) => {
+                    img.onload = resolve;
+                    img.onerror = reject;
+                });
+
+                const detector = new BarcodeDetector({
+                    formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'data_matrix']
+                });
+                const barcodes = await detector.detect(img);
+                URL.revokeObjectURL(objectUrl);
+
+                if (barcodes.length > 0 && barcodes[0].rawValue) {
+                    const kode = barcodes[0].rawValue.trim();
+                    if (uploadStatus) {
+                        uploadStatus.innerHTML = `<span class="text-emerald-600 font-semibold">Barcode terdeteksi: <strong>${kode}</strong></span>`;
+                    }
+                    verifikasiTiketToServer(kode);
+                    return;
+                }
+            } catch (err) {
+                console.warn('BarcodeDetector client gagal:', err);
+            }
+        }
+
+        // 3. Fallback: Deteksi dari nama file jika mengandung pola kode Garés
+        const nameMatch = file.name.match(/(ETK-[A-Za-z0-9-]+|GRS-[A-Za-z0-9-]+)/i);
+        if (nameMatch && nameMatch[1]) {
+            const kode = nameMatch[1].toUpperCase();
+            if (uploadStatus) {
+                uploadStatus.innerHTML = `<span class="text-emerald-600 font-semibold">Kode terdeteksi dari berkas: <strong>${kode}</strong></span>`;
+            }
+            verifikasiTiketToServer(kode);
+            return;
+        }
+
+        // 4. Kirim berkas gambar ke server backend untuk verifikasi
+        if (uploadStatus) {
+            uploadStatus.innerHTML = '<span class="text-sky-600 font-semibold">Mengunggah ke server untuk diproses...</span>';
+        }
+        await uploadFileToServer(file);
+    }
+
+    async function uploadFileToServer(file) {
+        const uploadStatus = document.getElementById('upload-status-text');
+        const formData = new FormData();
+        formData.append('gambar_tiket', file);
+
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const res = await fetch(`{{ route('petugas.scan.verifikasi') }}`, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: formData
+            });
+
+            const data = await res.json();
+            displayHasilVerifikasi(data, file.name);
+
+            if (data.success) {
+                playBeep(true);
+                if (uploadStatus) {
+                    uploadStatus.innerHTML = `<span class="text-emerald-600 font-semibold">Verifikasi sukses: ${data.badge_text}</span>`;
+                }
+            } else {
+                playBeep(false);
+                if (uploadStatus) {
+                    uploadStatus.innerHTML = `<span class="text-[#EB2F33] font-semibold">${data.message || 'Verifikasi gagal'}</span>`;
+                }
+            }
+        } catch (err) {
+            console.error('Error kirim berkas gambar:', err);
+            displayHasilVerifikasi({
+                success: false,
+                status: 'error',
+                badge_text: 'Gagal Memproses',
+                badge_color: 'red',
+                message: 'Terjadi kesalahan sistem saat memproses berkas gambar.'
+            }, file.name);
+            playBeep(false);
+            if (uploadStatus) {
+                uploadStatus.innerHTML = '<span class="text-[#EB2F33] font-semibold">Gagal memproses berkas gambar.</span>';
+            }
+        }
+    }
+
+    function resetUploadBox() {
+        const input = document.getElementById('input-upload-tiket');
+        const previewBox = document.getElementById('upload-preview-box');
+        if (input) input.value = '';
+        if (previewBox) previewBox.classList.add('hidden');
+    }
+
+    // Inisialisasi Drag & Drop pada Dropzone
+    document.addEventListener('DOMContentLoaded', () => {
+        const dropzone = document.getElementById('dropzone-tiket');
+        if (!dropzone) return;
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.add('border-[#2C99D6]', 'bg-sky-50/50');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.remove('border-[#2C99D6]', 'bg-sky-50/50');
+            }, false);
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt && dt.files;
+            if (files && files.length > 0) {
+                const input = document.getElementById('input-upload-tiket');
+                if (input) input.files = files;
+                handleFileUpload({ target: { files: files } });
+            }
+        });
+    });
+
+    // -------------------------------------------------------------
     // Request Verifikasi Tiket ke Backend
     // -------------------------------------------------------------
     async function verifikasiTiketToServer(kode) {
+        const input = document.getElementById('manual-kode-input');
+        if (input && kode) {
+            input.value = kode;
+        }
+
         const btnVerify = document.getElementById('btn-manual-verify');
         if (btnVerify) {
             btnVerify.disabled = true;

@@ -660,6 +660,7 @@ class PenyewaController extends Controller
                 'webmail_url' => $webmailUrl,
                 'kontak_petugas' => $kontakPetugas,
                 'pdf_url' => route('pesanan.eticket.pdf', $b->id),
+                'barcode_url' => route('pesanan.barcode.download', $b->id),
             ];
         });
 
@@ -943,6 +944,35 @@ class PenyewaController extends Controller
         }
 
         return $pdf->download($fileName);
+    }
+
+    /**
+     * Unduh Barcode E-Ticket dalam format SVG resmi.
+     */
+    public function unduhBarcode(Booking $booking)
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login');
+        }
+
+        // Validasi hak akses: pemilik booking, atau admin/petugas
+        $user = Auth::user();
+        if ($booking->user_id !== $user->id && !$user->isAdmin() && !$user->isPetugas()) {
+            abort(403, 'Anda tidak memiliki hak akses atas Barcode ini.');
+        }
+
+        // Barcode tersedia bila pesanan telah dikonfirmasi petugas atau selesai
+        if ($booking->status_booking !== Booking::STATUS_TERKONFIRMASI && $booking->status_booking !== Booking::STATUS_SELESAI) {
+            return back()->with('warning', 'Barcode E-Ticket baru tersedia setelah pesanan dikonfirmasi oleh petugas venue.');
+        }
+
+        $code = $booking->kode_e_ticket ?: $booking->kode_booking;
+        $svg = \App\Services\BarcodeService::getCode128Svg($code, 80, 2);
+
+        return response($svg, 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Content-Disposition' => 'attachment; filename="Barcode-' . $code . '.svg"',
+        ]);
     }
 
     /**

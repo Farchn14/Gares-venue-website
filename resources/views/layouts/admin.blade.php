@@ -114,6 +114,19 @@
                     </button>
                 </div>
             @endif
+            @if($errors->any())
+                <div class="mb-4 flex items-start gap-3 p-4 rounded-2xl bg-red-50 border border-red-200 text-[#EB2F33] text-sm shadow-sm" role="alert">
+                    <i class="ri-error-warning-fill text-[#EB2F33] text-xl"></i>
+                    <div class="flex-1">
+                        <p class="font-bold">Periksa kembali data yang dimasukkan.</p>
+                        <ul class="mt-1 list-disc list-inside">
+                            @foreach($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            @endif
         </div>
 
         <!-- Page Body -->

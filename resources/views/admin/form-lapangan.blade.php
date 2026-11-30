@@ -824,10 +824,18 @@
 
     function handleGorFilesSelect(input) {
         if (!input.files || input.files.length === 0) return;
-        const availableSlots = 5 - activeGorPhotos.length;
-        if (availableSlots <= 0) return;
+        const priorFiles = input._selectedFiles || [];
+        const availableSlots = 5 - (activeGorPhotos.length - priorFiles.length);
+        if (availableSlots <= 0) { alert('Maksimal 5 foto untuk galeri GOR.'); input.value = ''; return; }
 
         const filesToProcess = Array.from(input.files).slice(0, availableSlots);
+        if (input.files.length > availableSlots) alert(`Hanya ${availableSlots} foto yang dapat ditambahkan ke galeri GOR.`);
+        const retainedFiles = Array.from(input.files).slice(0, availableSlots);
+        const transfer = new DataTransfer();
+        priorFiles.slice(0, Math.max(0, availableSlots - retainedFiles.length)).forEach(file => transfer.items.add(file));
+        retainedFiles.forEach(file => transfer.items.add(file));
+        input._selectedFiles = Array.from(transfer.files);
+        input.files = transfer.files;
         let loadedCount = 0;
 
         filesToProcess.forEach(file => {
@@ -887,10 +895,10 @@
         }
 
         if (urlsInput) {
-            urlsInput.value = activeGorPhotos.join(',');
+            urlsInput.value = activeGorPhotos.filter(src => !src.startsWith('data:')).join(',');
         }
         if (thumbInput) {
-            thumbInput.value = activeGorPhotos[0] || '';
+            thumbInput.value = activeGorPhotos.find(src => !src.startsWith('data:')) || '';
         }
 
         if (dropzone) {
@@ -932,10 +940,17 @@
         const c = courtsData[courtIdx];
         if (!c.photos) c.photos = [];
 
-        const availableSlots = 3 - c.photos.length;
+        const priorFiles = input._selectedFiles || [];
+        const availableSlots = 3 - (c.photos.length - priorFiles.length);
         if (availableSlots <= 0) return;
 
         const filesToProcess = Array.from(input.files).slice(0, availableSlots);
+        if (input.files.length > availableSlots) alert(`Hanya ${availableSlots} foto yang dapat ditambahkan ke galeri court ini.`);
+        const transfer = new DataTransfer();
+        priorFiles.slice(0, Math.max(0, availableSlots - filesToProcess.length)).forEach(file => transfer.items.add(file));
+        filesToProcess.forEach(file => transfer.items.add(file));
+        input._selectedFiles = Array.from(transfer.files);
+        input.files = transfer.files;
         let loadedCount = 0;
 
         filesToProcess.forEach(file => {
@@ -996,10 +1011,10 @@
         }
 
         if (urlsInput) {
-            urlsInput.value = c.photos.join(',');
+            urlsInput.value = c.photos.filter(src => !src.startsWith('data:')).join(',');
         }
         if (mainUrlInput) {
-            mainUrlInput.value = c.photos[0] || '';
+            mainUrlInput.value = c.photos.find(src => !src.startsWith('data:')) || '';
             c.foto_court_url = c.photos[0] || '';
         }
 

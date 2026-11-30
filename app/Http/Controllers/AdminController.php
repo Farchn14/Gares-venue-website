@@ -146,7 +146,8 @@ class AdminController extends Controller
             'status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'foto_thumbnail' => ['nullable', 'file', 'image', 'max:5120'],
             'foto_thumbnail_url' => ['nullable', 'string'],
-            'foto_gor_galeri' => ['nullable'],
+            'foto_gor_galeri' => ['nullable', 'array', 'max:5'],
+            'foto_gor_galeri.*' => ['file', 'image', 'max:5120'],
             'foto_gor_galeri_urls' => ['nullable'],
             'cabang_olahraga' => ['nullable', 'array'],
             'cabang_olahraga.*' => ['string', 'max:80'],
@@ -167,7 +168,8 @@ class AdminController extends Controller
             'courts.*.status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'courts.*.foto_court' => ['nullable', 'file', 'image', 'max:5120'],
             'courts.*.foto_court_url' => ['nullable', 'string'],
-            'courts.*.foto_court_galeri' => ['nullable'],
+            'courts.*.foto_court_galeri' => ['nullable', 'array', 'max:3'],
+            'courts.*.foto_court_galeri.*' => ['file', 'image', 'max:5120'],
             'courts.*.foto_court_galeri_urls' => ['nullable'],
             'courts.*.tarif_weekday_siang' => ['nullable', 'numeric', 'min:0'],
             'courts.*.tarif_weekday_malam' => ['nullable', 'numeric', 'min:0'],
@@ -359,7 +361,8 @@ class AdminController extends Controller
             'status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'foto_thumbnail' => ['nullable', 'file', 'image', 'max:5120'],
             'foto_thumbnail_url' => ['nullable', 'string'],
-            'foto_gor_galeri' => ['nullable'],
+            'foto_gor_galeri' => ['nullable', 'array', 'max:5'],
+            'foto_gor_galeri.*' => ['file', 'image', 'max:5120'],
             'foto_gor_galeri_urls' => ['nullable'],
             'cabang_olahraga' => ['nullable', 'array'],
             'cabang_olahraga.*' => ['string', 'max:80'],
@@ -381,7 +384,8 @@ class AdminController extends Controller
             'courts.*.status' => ['required', 'in:aktif,maintenance,nonaktif'],
             'courts.*.foto_court' => ['nullable', 'file', 'image', 'max:5120'],
             'courts.*.foto_court_url' => ['nullable', 'string'],
-            'courts.*.foto_court_galeri' => ['nullable'],
+            'courts.*.foto_court_galeri' => ['nullable', 'array', 'max:3'],
+            'courts.*.foto_court_galeri.*' => ['file', 'image', 'max:5120'],
             'courts.*.foto_court_galeri_urls' => ['nullable'],
             'courts.*.tarif_weekday_siang' => ['nullable', 'numeric', 'min:0'],
             'courts.*.tarif_weekday_malam' => ['nullable', 'numeric', 'min:0'],
@@ -506,6 +510,7 @@ class AdminController extends Controller
             // Hapus court lama yang dihapus pengguna dari form
             $courtsToDelete = $existingCourts->whereNotIn('id', $keptCourtIds);
             foreach ($courtsToDelete as $delCourt) {
+                Booking::where('lapangan_id', $delCourt->id)->delete();
                 Tarif::where('lapangan_id', $delCourt->id)->delete();
                 $delCourt->delete();
             }
@@ -547,6 +552,9 @@ class AdminController extends Controller
             Booking::whereIn('lapangan_id', $courtIds)->delete();
             Lapangan::whereIn('id', $courtIds)->delete();
 
+            // Cascade cleanup: hapus akun petugas yang terikat khusus pada GOR ini
+            User::where('role', User::ROLE_PETUGAS)->where('gor_kode', $gorKode)->delete();
+
             AuditLog::catat(
                 Auth::id(),
                 'admin',
@@ -581,6 +589,9 @@ class AdminController extends Controller
             Tarif::whereIn('lapangan_id', $courtIds)->delete();
             Booking::whereIn('lapangan_id', $courtIds)->delete();
             Lapangan::whereIn('id', $courtIds)->delete();
+
+            // Cascade cleanup: hapus akun petugas yang terikat khusus pada GOR-GOR ini
+            User::where('role', User::ROLE_PETUGAS)->whereIn('gor_kode', $gorKodes)->delete();
 
             $totalVenues = count($gorKodes);
             $totalCourts = $courts->count();
@@ -687,32 +698,40 @@ class AdminController extends Controller
      */
     public function storePengguna(Request $request): RedirectResponse
     {
+        $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'max:60', 'alpha_dash', 'unique:users,username'],
+            'username' => ['required', 'string', 'max:60', 'regex:/^[a-zA-Z0-9._-]+$/', 'unique:users,username'],
             'email' => ['required', 'email', 'max:120', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
             'no_hp' => ['nullable', 'string', 'max:25'],
             'role' => ['required', 'in:admin,petugas,penyewa'],
-            'gor_kode' => ['nullable', 'string', 'max:50'],
+            'gor_kode' => ['required_if:role,petugas', 'nullable', 'string', 'max:50', 'exists:lapangan,gor_kode'],
         ], [
+            'username.regex' => 'Username hanya boleh berisi huruf, angka, titik, strip, dan garis bawah.',
             'username.unique' => 'Username ini sudah digunakan.',
             'email.unique' => 'Email ini sudah terdaftar.',
             'role.required' => 'Pilih peran pengguna.',
+            'gor_kode.required_if' => 'Pilih GOR / venue untuk akun petugas.',
+            'gor_kode.exists' => 'GOR / venue yang dipilih tidak ditemukan.',
         ]);
 
-        if ($validated['role'] === User::ROLE_PETUGAS && empty($validated['gor_kode'])) {
-            return back()->withInput()->withErrors(['gor_kode' => 'Petugas wajib ditautkan pada salah satu GOR / Venue.']);
+        $normalizedEmail = strtolower(trim($validated['email']));
+        $normalizedUsername = strtolower(trim($validated['username']));
+        $assignedGorKode = null;
+
+        if ($validated['role'] === User::ROLE_PETUGAS) {
+            $assignedGorKode = $validated['gor_kode'];
         }
 
         $user = User::create([
-            'nama' => $validated['nama'],
-            'username' => strtolower($validated['username']),
-            'email' => strtolower($validated['email']),
+            'nama' => trim($validated['nama']),
+            'username' => $normalizedUsername,
+            'email' => $normalizedEmail,
             'password' => Hash::make($validated['password']),
-            'no_hp' => $validated['no_hp'] ?? null,
+            'no_hp' => !empty($validated['no_hp']) ? trim($validated['no_hp']) : null,
             'role' => $validated['role'],
-            'gor_kode' => $validated['role'] === User::ROLE_PETUGAS ? $validated['gor_kode'] : null,
+            'gor_kode' => $assignedGorKode,
             'email_verified_at' => now(),
         ]);
 
@@ -728,31 +747,55 @@ class AdminController extends Controller
     }
 
     /**
-     * Perbarui data pengguna.
+     * Perbarui data pengguna dan role akun.
      */
     public function updatePengguna(Request $request, User $user): RedirectResponse
     {
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'max:60', 'alpha_dash', Rule::unique('users')->ignore($user->id)],
+            'username' => ['required', 'string', 'max:60', 'regex:/^[a-zA-Z0-9._-]+$/', Rule::unique('users')->ignore($user->id)],
             'email' => ['required', 'email', 'max:120', Rule::unique('users')->ignore($user->id)],
             'password' => ['nullable', 'string', 'min:6'],
             'no_hp' => ['nullable', 'string', 'max:25'],
             'role' => ['required', 'in:admin,petugas,penyewa'],
             'gor_kode' => ['nullable', 'string', 'max:50'],
+        ], [
+            'username.regex' => 'Username hanya boleh berisi huruf, angka, titik, strip, dan garis bawah.',
+            'email.unique' => 'Email ini sudah terdaftar untuk akun lain.',
+            'role.required' => 'Pilih peran pengguna.',
         ]);
 
-        if ($validated['role'] === User::ROLE_PETUGAS && empty($validated['gor_kode'])) {
-            return back()->withInput()->withErrors(['gor_kode' => 'Petugas wajib ditautkan pada salah satu GOR / Venue.']);
+        $normalizedEmail = strtolower(trim($validated['email']));
+        $normalizedUsername = strtolower(trim($validated['username']));
+        $oldRole = $user->role;
+        $newRole = $validated['role'];
+
+        // Jika mengubah role diri sendiri dari admin ke peran lain, pastikan masih ada admin lain
+        if ($user->id === Auth::id() && $newRole !== User::ROLE_ADMIN) {
+            $otherAdminCount = User::where('role', User::ROLE_ADMIN)->where('id', '!=', $user->id)->count();
+            if ($otherAdminCount === 0) {
+                return back()->withInput()->withErrors(['role' => 'Tidak dapat mengubah role akun ini karena sistem membutuhkan minimal satu Administrator aktif.']);
+            }
+        }
+
+        // Jika role diubah menjadi petugas, cari fallback GOR jika input kosong namun data GOR tersedia
+        $assignedGorKode = null;
+        if ($newRole === User::ROLE_PETUGAS) {
+            if (!empty($validated['gor_kode'])) {
+                $assignedGorKode = $validated['gor_kode'];
+            } else {
+                $firstGor = Lapangan::whereNotNull('gor_kode')->first();
+                $assignedGorKode = $firstGor?->gor_kode;
+            }
         }
 
         $payload = [
-            'nama' => $validated['nama'],
-            'username' => strtolower($validated['username']),
-            'email' => strtolower($validated['email']),
-            'no_hp' => $validated['no_hp'] ?? null,
-            'role' => $validated['role'],
-            'gor_kode' => $validated['role'] === User::ROLE_PETUGAS ? $validated['gor_kode'] : null,
+            'nama' => trim($validated['nama']),
+            'username' => $normalizedUsername,
+            'email' => $normalizedEmail,
+            'no_hp' => !empty($validated['no_hp']) ? trim($validated['no_hp']) : null,
+            'role' => $newRole,
+            'gor_kode' => $assignedGorKode,
         ];
 
         if (!empty($validated['password'])) {
@@ -761,15 +804,19 @@ class AdminController extends Controller
 
         $user->update($payload);
 
+        $roleNote = ($oldRole !== $newRole) 
+            ? " (Perubahan role: '{$oldRole}' -> '{$newRole}')" 
+            : "";
+
         AuditLog::catat(
             Auth::id(),
             'admin',
-            'UPDATE_PENGGUNA',
-            "Memperbarui data pengguna {$user->nama} (@{$user->username}, role: {$user->role}).",
+            ($oldRole !== $newRole) ? 'UBAH_ROLE_PENGGUNA' : 'UPDATE_PENGGUNA',
+            "Memperbarui data pengguna {$user->nama} (@{$user->username}, role: {$user->role}){$roleNote}." . ($user->gor_kode ? " GOR: {$user->gor_kode}" : ""),
             $request->ip()
         );
 
-        return back()->with('success', "Data pengguna {$user->nama} berhasil diperbarui!");
+        return back()->with('success', "Data pengguna {$user->nama} berhasil diperbarui (Role: " . ucfirst($user->role) . ")!");
     }
 
     /**
@@ -1192,6 +1239,13 @@ class AdminController extends Controller
             $photos = $existing;
         }
 
-        return array_slice(array_values($photos), 0, $max);
+        $photos = array_values(array_unique($photos));
+        if (count($photos) > $max) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                $fileInputName => "Maksimal {$max} foto untuk galeri ini.",
+            ]);
+        }
+
+        return $photos;
     }
 }

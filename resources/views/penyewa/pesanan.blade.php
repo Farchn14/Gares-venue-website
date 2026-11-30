@@ -235,8 +235,16 @@
                                                     <span>Unduh PDF</span>
                                                 </a>
 
+                                                <!-- Tombol Unduh Barcode -->
+                                                <a href="{{ route('pesanan.barcode.download', $pesanan->id) }}"
+                                                   class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                                                   title="Unduh Berkas Barcode E-Ticket (SVG)">
+                                                    <i class="ri-barcode-line text-sm text-[#2C99D6]"></i>
+                                                    <span>Unduh Barcode</span>
+                                                </a>
+
                                                 <!-- Tombol Detail Pesanan -->
-                                                <button type="button" onclick="bukaModalDetailTerkonfirmasi('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pemesanEmail ?: '-') }}', '{{ addslashes($pesanan->no_hp_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}', '{{ $pesanan->kode_e_ticket }}', '{{ route('pesanan.eticket.pdf', $pesanan->id) }}', '{{ $webmailUrl }}', '{{ $kontakPetugasHp }}')"
+                                                <button type="button" onclick="bukaModalDetailTerkonfirmasi('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pemesanEmail ?: '-') }}', '{{ addslashes($pesanan->no_hp_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}', '{{ $pesanan->kode_e_ticket }}', '{{ route('pesanan.eticket.pdf', $pesanan->id) }}', '{{ $webmailUrl }}', '{{ $kontakPetugasHp }}', '{{ route('pesanan.barcode.download', $pesanan->id) }}')"
                                                         class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
                                                     <i class="ri-file-list-3-line text-sm"></i>
                                                     <span>Detail</span>
@@ -409,6 +417,14 @@
                                                     <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
                                                     <span>Unduh PDF</span>
                                                 </a>
+
+                                                <!-- Unduh Barcode E-Ticket -->
+                                                <a href="{{ route('pesanan.barcode.download', $riwayat->id) }}"
+                                                   class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                                                   title="Unduh Berkas Barcode E-Ticket (SVG)">
+                                                    <i class="ri-barcode-line text-sm text-[#2C99D6]"></i>
+                                                    <span>Unduh Barcode</span>
+                                                </a>
                                             @endif
 
                                             <!-- Tombol Pesan Lagi -->
@@ -524,8 +540,8 @@
             </a>
         </div>
 
-        <!-- Tombol Aksi Cepat Cek Email & Unduh PDF -->
-        <div class="grid grid-cols-2 gap-2 pt-1">
+        <!-- Tombol Aksi Cepat Cek Email, Unduh PDF, & Unduh Barcode -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
             <a id="conf-btn-webmail" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer"
                class="py-2.5 px-3 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors">
                 <i class="ri-mail-open-line text-sm"></i>
@@ -535,6 +551,11 @@
                class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
                 <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
                 <span>Unduh PDF</span>
+            </a>
+            <a id="conf-btn-barcode" href="#"
+               class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                <i class="ri-barcode-line text-sm text-[#2C99D6]"></i>
+                <span>Unduh Barcode</span>
             </a>
         </div>
 
@@ -611,11 +632,16 @@
                 <span>Cek &amp; Lihat E-Ticket Mu Sekarang</span>
             </a>
 
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <a id="notif-link-pdf" href="#"
                    class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
                     <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
                     <span>Unduh PDF</span>
+                </a>
+                <a id="notif-link-barcode" href="#"
+                   class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="ri-barcode-line text-sm text-[#2C99D6]"></i>
+                    <span>Unduh Barcode</span>
                 </a>
                 <a id="notif-link-wa" href="https://wa.me/6281122334455" target="_blank"
                    class="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
@@ -885,7 +911,7 @@
     }
 
     // Modal Detail Pesanan Terkonfirmasi (Tanpa Barcode di Web)
-    function bukaModalDetailTerkonfirmasi(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking, kodeEticket, pdfUrl, webmailUrl, kontakPetugas) {
+    function bukaModalDetailTerkonfirmasi(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking, kodeEticket, pdfUrl, webmailUrl, kontakPetugas, barcodeUrl) {
         document.getElementById('conf-venue-name').innerText = gor;
         document.getElementById('conf-nama-pemesan').innerText = pemesan;
         document.getElementById('conf-email-pemesan').innerText = email;
@@ -899,6 +925,10 @@
         if (pdfUrl) {
             const btnPdf = document.getElementById('conf-btn-pdf');
             if (btnPdf) btnPdf.href = pdfUrl;
+        }
+        const btnBarcode = document.getElementById('conf-btn-barcode');
+        if (btnBarcode) {
+            btnBarcode.href = barcodeUrl || (pdfUrl ? pdfUrl.replace('/e-ticket/pdf', '/barcode') : '#');
         }
         if (webmailUrl) {
             const btnMail = document.getElementById('conf-btn-webmail');
@@ -933,6 +963,10 @@
 
         document.getElementById('notif-link-webmail').href = b.webmail_url;
         document.getElementById('notif-link-pdf').href = b.pdf_url;
+        const notifBarcode = document.getElementById('notif-link-barcode');
+        if (notifBarcode) {
+            notifBarcode.href = b.barcode_url || (b.pdf_url ? b.pdf_url.replace('/e-ticket/pdf', '/barcode') : '#');
+        }
         let cleanHp = (b.kontak_petugas || '6281122334455').replace(/[^0-9]/g, '');
         if (cleanHp.startsWith('0')) cleanHp = '62' + cleanHp.substring(1);
         document.getElementById('notif-link-wa').href = 'https://wa.me/' + cleanHp + '?text=Halo%20Petugas%20Garés,%20saya%20pemesan%20tiket%20' + (b.kode_e_ticket || b.kode_booking);
@@ -992,7 +1026,13 @@
                         <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
                         <span>Unduh PDF</span>
                     </a>
-                    <button type="button" onclick="bukaModalDetailTerkonfirmasi('${b.nama_gor.replace(/'/g, "\\'")}', 'Nama Pemesan', '${b.email_pemesan.replace(/'/g, "\\'")}', '-', '${b.nama_court.replace(/'/g, "\\'")}', '${b.tanggal_formatted}', '${b.jam_sesi}', '${b.total_harga_formatted}', '${b.kode_booking}', '${b.kode_e_ticket}', '${b.pdf_url}', '${b.webmail_url}', '${b.kontak_petugas}')"
+                    <a href="${b.barcode_url || (b.pdf_url ? b.pdf_url.replace('/e-ticket/pdf', '/barcode') : '#')}"
+                       class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                       title="Unduh Berkas Barcode E-Ticket (SVG)">
+                        <i class="ri-barcode-line text-sm text-[#2C99D6]"></i>
+                        <span>Unduh Barcode</span>
+                    </a>
+                    <button type="button" onclick="bukaModalDetailTerkonfirmasi('${b.nama_gor.replace(/'/g, "\\'")}', 'Nama Pemesan', '${b.email_pemesan.replace(/'/g, "\\'")}', '-', '${b.nama_court.replace(/'/g, "\\'")}', '${b.tanggal_formatted}', '${b.jam_sesi}', '${b.total_harga_formatted}', '${b.kode_booking}', '${b.kode_e_ticket}', '${b.pdf_url}', '${b.webmail_url}', '${b.kontak_petugas}', '${b.barcode_url || ''}')"
                             class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
                         <i class="ri-file-list-3-line text-sm"></i>
                         <span>Detail</span>

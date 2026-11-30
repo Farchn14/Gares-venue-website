@@ -324,6 +324,14 @@ class AdminModuleTest extends TestCase
         $this->assertNotNull($createdUser);
         $this->assertEquals(User::ROLE_PETUGAS, $createdUser->role);
         $this->assertEquals('GOR-TEST', $createdUser->gor_kode);
+        $this->assertNotNull(AuditLog::where('aksi', 'TAMBAH_PENGGUNA')
+            ->where('user_id', $this->admin->id)
+            ->latest('created_at')
+            ->first());
+
+        $gorListResponse = $this->actingAs($this->admin)->get(route('admin.pengguna', ['gor_kode' => 'GOR-TEST']));
+        $gorListResponse->assertOk();
+        $gorListResponse->assertSee($createdUser->nama);
 
         // 2. Edit Pengguna
         $updatePayload = [

@@ -451,12 +451,31 @@ class PetugasController extends Controller
      */
     public function cetakBukti(Booking $booking)
     {
-        $booking->load(['lapangan.jenisLapangan', 'user']);
+        $booking->load(['lapangan.jenisLapangan', 'user', 'petugas']);
 
-        $pdf = Pdf::loadView('penyewa.e-ticket-pdf', compact('booking'))
+        $code = $booking->kode_e_ticket ?: $booking->kode_booking;
+        $barcodeSvg = \App\Services\BarcodeService::getCode128Svg($code, 55, 2);
+        $qrCodeUrl = \App\Services\BarcodeService::getQrCodeUrl($code, 220);
+
+        $pdf = Pdf::loadView('penyewa.e-ticket-pdf', compact('booking', 'barcodeSvg', 'qrCodeUrl'))
+            ->setOption(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true])
             ->setPaper('a4', 'portrait');
 
-        return $pdf->stream('Bukti-Booking-' . $booking->kode_booking . '.pdf');
+        return $pdf->stream('Bukti-Booking-' . $code . '.pdf');
+    }
+
+    /**
+     * Unduh Barcode E-Ticket (SVG) untuk Petugas.
+     */
+    public function unduhBarcode(Booking $booking)
+    {
+        $code = $booking->kode_e_ticket ?: $booking->kode_booking;
+        $svg = \App\Services\BarcodeService::getCode128Svg($code, 80, 2);
+
+        return response($svg, 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Content-Disposition' => 'attachment; filename="Barcode-' . $code . '.svg"',
+        ]);
     }
 
     /**
@@ -468,17 +487,57 @@ class PetugasController extends Controller
     }
 
     /**
-     * Verifikasi E-Ticket (dari Scan Kamera maupun Input Manual).
+     * Verifikasi E-Ticket (dari Scan Kamera, Input Manual, maupun Unggah Gambar QR/Barcode).
      */
     public function verifikasiTiket(Request $request): JsonResponse
     {
-        $request->validate([
-            'kode' => ['required', 'string'],
-        ], [
-            'kode.required' => 'Kode tiket atau kode booking wajib diisi.',
-        ]);
+        $kode = trim((string) $request->input('kode'));
 
-        $kode = trim($request->input('kode'));
+        // Jika kode kosong, periksa apakah ada berkas gambar_tiket / file yang diunggah
+        if ($kode === '' && ($request->hasFile('gambar_tiket') || $request->hasFile('file') || $request->hasFile('gambar'))) {
+            $file = $request->file('gambar_tiket') ?? $request->file('file') ?? $request->file('gambar');
+
+            $mime = $file->getMimeType();
+            $ext = strtolower($file->getClientOriginalExtension());
+            $realPath = $file->getRealPath();
+
+            // 1. Periksa jika berkas adalah SVG (baca isi text-nya)
+            if ($ext === 'svg' || str_contains($mime, 'svg') || str_contains($mime, 'xml')) {
+                $content = @file_get_contents($realPath);
+                if ($content && preg_match('/(ETK-[A-Za-z0-9-]+|GRS-[A-Za-z0-9-]+)/i', $content, $matches)) {
+                    $kode = strtoupper(trim($matches[1]));
+                }
+            }
+
+            // 2. Jika belum ditemukan, periksa nama file asli
+            if ($kode === '') {
+                $origName = $file->getClientOriginalName();
+                if (preg_match('/(ETK-[A-Za-z0-9-]+|GRS-[A-Za-z0-9-]+)/i', $origName, $matches)) {
+                    $kode = strtoupper(trim($matches[1]));
+                }
+            }
+
+            // 3. Jika berkas gambar raster dan belum dapat didekode di server
+            if ($kode === '') {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gambar_tidak_terbaca',
+                    'badge_text' => 'Gagal Baca Gambar',
+                    'badge_color' => 'red',
+                    'message' => 'Kode E-Ticket tidak terdeteksi dari berkas gambar yang diunggah. Pastikan gambar QR atau Barcode tajam, jelas, atau gunakan input manual.',
+                ], 422);
+            }
+        }
+
+        if ($kode === '') {
+            return response()->json([
+                'success' => false,
+                'status' => 'kode_kosong',
+                'badge_text' => 'Data Kosong',
+                'badge_color' => 'red',
+                'message' => 'Kode tiket atau unggahan gambar QR/Barcode wajib disediakan.',
+            ], 422);
+        }
         $user = Auth::user();
 
         // Cari booking berdasarkan kode e-ticket ATAU kode booking

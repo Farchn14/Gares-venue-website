@@ -164,10 +164,18 @@
                             </button>
                         </form>
                     @elseif($isTerkonfirmasi)
-                        <!-- Cetak Bukti, Tandai Selesai, & Batalkan -->
+                        <!-- E-Ticket PDF, Unduh Barcode, Tandai Selesai, & Batalkan -->
                         <a href="{{ route('petugas.booking.cetak_bukti', $item) }}" target="_blank"
-                           class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors">
-                            Cetak Bukti
+                           class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                           title="Unduh E-Ticket format PDF">
+                            <i class="ri-file-pdf-2-line text-red-500"></i>
+                            <span>E-Ticket PDF</span>
+                        </a>
+                        <a href="{{ route('petugas.booking.barcode.download', $item) }}"
+                           class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                           title="Unduh Berkas Barcode (SVG)">
+                            <i class="ri-barcode-line text-[#2C99D6]"></i>
+                            <span>Unduh Barcode</span>
                         </a>
                         <form method="POST" action="{{ route('petugas.booking.selesai', $item) }}" class="inline">
                             @csrf
@@ -182,15 +190,23 @@
                             </button>
                         </form>
                     @elseif($isSelesai)
-                        <!-- Selesai: Cetak Bukti -->
+                        <!-- Selesai: E-Ticket PDF & Unduh Barcode -->
                         <a href="{{ route('petugas.booking.cetak_bukti', $item) }}" target="_blank"
-                           class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors">
-                            Cetak Bukti
+                           class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5">
+                            <i class="ri-file-pdf-2-line text-red-500"></i>
+                            <span>E-Ticket PDF</span>
+                        </a>
+                        <a href="{{ route('petugas.booking.barcode.download', $item) }}"
+                           class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                           title="Unduh Berkas Barcode (SVG)">
+                            <i class="ri-barcode-line text-[#2C99D6]"></i>
+                            <span>Unduh Barcode</span>
                         </a>
                     @else
                         <a href="{{ route('petugas.booking.cetak_bukti', $item) }}" target="_blank"
-                           class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors">
-                            Cetak Bukti
+                           class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5">
+                            <i class="ri-file-pdf-2-line text-red-500"></i>
+                            <span>E-Ticket PDF</span>
                         </a>
                     @endif
                 </div>
@@ -346,17 +362,23 @@
             } else if (b.status_booking === 'terkonfirmasi') {
                 actionsHtml += `
                     <a href="/petugas/booking/${b.id}/cetak-bukti" target="_blank"
-                       class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5">
-                        <i class="ri-printer-line"></i> Cetak Bukti
+                       class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                       title="Unduh E-Ticket format PDF">
+                        <i class="ri-file-pdf-2-line text-red-500"></i> E-Ticket PDF
+                    </a>
+                    <a href="/petugas/booking/${b.id}/barcode"
+                       class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                       title="Unduh Barcode (SVG)">
+                        <i class="ri-barcode-line text-[#2C99D6]"></i> Unduh Barcode
                     </a>
                     <form method="POST" action="/petugas/booking/${b.id}/selesai" class="inline">
-                        @csrf
+                        <input type="hidden" name="_token" value="${document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')}">
                         <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-100 text-emerald-800 hover:bg-emerald-200 font-bold text-xs transition-colors">
                             Tandai Selesai
                         </button>
                     </form>
                     <form method="POST" action="/petugas/booking/${b.id}/batalkan" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan booking ini?')">
-                        @csrf
+                        <input type="hidden" name="_token" value="${document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')}">
                         <button type="submit" class="px-3.5 py-2 rounded-xl bg-red-50 text-[#EB2F33] border border-red-200 font-bold text-xs hover:bg-red-100 transition-colors">
                             Batalkan
                         </button>
@@ -365,8 +387,14 @@
             } else if (b.status_booking === 'selesai') {
                 actionsHtml += `
                     <a href="/petugas/booking/${b.id}/cetak-bukti" target="_blank"
-                       class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5">
-                        <i class="ri-printer-line"></i> Cetak Bukti
+                       class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                       title="Unduh E-Ticket format PDF">
+                        <i class="ri-file-pdf-2-line text-red-500"></i> E-Ticket PDF
+                    </a>
+                    <a href="/petugas/booking/${b.id}/barcode"
+                       class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
+                       title="Unduh Barcode (SVG)">
+                        <i class="ri-barcode-line text-[#2C99D6]"></i> Unduh Barcode
                     </a>
                 `;
             }

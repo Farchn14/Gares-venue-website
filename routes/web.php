@@ -61,6 +61,7 @@ Route::post('/riwayat/hapus-massal', [PenyewaController::class, 'hapusRiwayatMas
 Route::post('/pesanan/{booking}/reject', [PenyewaController::class, 'rejectPesanan'])->name('pesanan.reject')->middleware('auth');
 Route::post('/pesanan/{booking}/ulasan', [PenyewaController::class, 'kirimUlasan'])->name('pesanan.ulasan')->middleware('auth');
 Route::get('/pesanan/{booking}/e-ticket/pdf', [PenyewaController::class, 'unduhETicketPdf'])->name('pesanan.eticket.pdf')->middleware('auth');
+Route::get('/pesanan/{booking}/barcode', [PenyewaController::class, 'unduhBarcode'])->name('pesanan.barcode.download')->middleware('auth');
 
 // Proses Pembayaran (Simulasi Sandbox & Siap Midtrans)
 Route::get('/pembayaran', [PenyewaController::class, 'prosesPayment'])->name('pembayaran.proses');
@@ -96,6 +97,8 @@ Route::prefix('petugas')->name('petugas.')->middleware(['auth', 'role:petugas'])
     Route::post('/booking/{booking}/batalkan', [PetugasController::class, 'batalkanBooking'])->name('booking.batalkan');
     Route::post('/booking/{booking}/selesai', [PetugasController::class, 'selesaikanBooking'])->name('booking.selesai');
     Route::get('/booking/{booking}/cetak-bukti', [PetugasController::class, 'cetakBukti'])->name('booking.cetak_bukti');
+    Route::get('/booking/{booking}/e-ticket/pdf', [PetugasController::class, 'cetakBukti'])->name('booking.eticket.pdf');
+    Route::get('/booking/{booking}/barcode', [PetugasController::class, 'unduhBarcode'])->name('booking.barcode.download');
 
     // 3.3 Scan E-Ticket & Validasi Kamera / Manual
     Route::get('/scan', [PetugasController::class, 'scan'])->name('scan');
