@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\PaymentGatewayService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -606,6 +607,70 @@ class PenyewaController extends Controller
     }
 
     /**
+     * Endpoint asinkron untuk pembaruan status ringan pesanan tanpa reload halaman.
+     */
+    public function cekStatusPesananJson(Request $request): JsonResponse
+    {
+        $userId = Auth::id();
+        if (!$userId) {
+            return response()->json(['success' => false, 'bookings' => []]);
+        }
+
+        // Jalankan sinkronisasi sesi selesai/hangus otomatis
+        Booking::syncStatusSelesai();
+
+        $activeBookings = Booking::with(['lapangan', 'petugas'])
+            ->where('user_id', $userId)
+            ->whereIn('status_booking', [
+                Booking::STATUS_MENUNGGU,
+                Booking::STATUS_TERKONFIRMASI,
+                Booking::STATUS_SELESAI,
+                Booking::STATUS_DIBATALKAN,
+                Booking::STATUS_HANGUS,
+            ])
+            ->whereDate('tanggal', '>=', Carbon::now('Asia/Jakarta')->subDays(2)->toDateString())
+            ->latest('id')
+            ->get();
+
+        $data = $activeBookings->map(function (Booking $b) {
+            $email = $b->email_pemesan ?? $b->user?->email ?? '';
+            $webmailUrl = 'https://mail.google.com/';
+            if (str_contains(strtolower($email), '@yahoo.')) {
+                $webmailUrl = 'https://mail.yahoo.com/';
+            } elseif (str_contains(strtolower($email), '@outlook.') || str_contains(strtolower($email), '@hotmail.')) {
+                $webmailUrl = 'https://outlook.live.com/';
+            }
+
+            $kontakPetugas = $b->petugas?->no_hp ?? '0811-2233-4455';
+
+            return [
+                'id' => $b->id,
+                'kode_booking' => $b->kode_booking,
+                'kode_e_ticket' => $b->kode_e_ticket,
+                'status_booking' => $b->status_booking,
+                'status_bayar' => $b->status_bayar,
+                'scanned_at' => $b->scanned_at ? $b->scanned_at->format('Y-m-d H:i:s') : null,
+                'is_scanned' => !is_null($b->scanned_at),
+                'nama_court' => $b->lapangan->nama_court ?? 'Court',
+                'nama_gor' => $b->lapangan->nama_gor ?? 'GOR Garés',
+                'tanggal_formatted' => $b->tanggal ? Carbon::parse($b->tanggal)->locale('id')->isoFormat('dddd, D MMMM Y') : '',
+                'jam_sesi' => substr($b->jam_mulai, 0, 5) . ' – ' . substr($b->jam_selesai, 0, 5) . ' WIB',
+                'total_harga_formatted' => 'Rp ' . number_format($b->total_harga, 0, ',', '.'),
+                'email_pemesan' => $email,
+                'webmail_url' => $webmailUrl,
+                'kontak_petugas' => $kontakPetugas,
+                'pdf_url' => route('pesanan.eticket.pdf', $b->id),
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'server_time' => Carbon::now('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'bookings' => $data,
+        ]);
+    }
+
+    /**
      * Hapus satu item di Keranjang.
      */
     public function hapusKeranjang(Booking $booking): RedirectResponse
@@ -863,10 +928,15 @@ class PenyewaController extends Controller
 
         $booking->load(['lapangan.jenisLapangan', 'user', 'petugas']);
 
-        $pdf = Pdf::loadView('penyewa.e-ticket-pdf', compact('booking'))
+        $code = $booking->kode_e_ticket ?: $booking->kode_booking;
+        $barcodeSvg = \App\Services\BarcodeService::getCode128Svg($code, 55, 2);
+        $qrCodeUrl = \App\Services\BarcodeService::getQrCodeUrl($code, 220);
+
+        $pdf = Pdf::loadView('penyewa.e-ticket-pdf', compact('booking', 'barcodeSvg', 'qrCodeUrl'))
+            ->setOption(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true])
             ->setPaper('a4', 'portrait');
 
-        $fileName = 'E-Ticket-' . ($booking->kode_e_ticket ?: $booking->kode_booking) . '.pdf';
+        $fileName = 'E-Ticket-' . $code . '.pdf';
 
         if (request()->query('stream') == '1') {
             return $pdf->stream($fileName);

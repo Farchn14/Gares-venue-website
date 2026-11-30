@@ -254,7 +254,8 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_tambah_ke_keranjang_creates_draft_booking(): void
     {
-        $tanggal = Carbon::now()->addDays(20)->toDateString();
+        $this->lapangan->update(['status' => Lapangan::STATUS_AKTIF, 'jam_buka' => '07:00:00', 'jam_tutup' => '23:00:00']);
+        $tanggal = Carbon::now()->addDays(rand(300, 399))->toDateString();
 
         $response = $this->actingAs($this->penyewa)
             ->post(route('keranjang.tambah'), [
@@ -1142,7 +1143,8 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_pilih_slot_dan_klik_bayar_sekarang_langsung_tampil_halaman_pembayaran(): void
     {
-        $tanggal = Carbon::tomorrow('Asia/Jakarta')->toDateString();
+        $this->lapangan->update(['status' => Lapangan::STATUS_AKTIF, 'jam_buka' => '07:00:00', 'jam_tutup' => '23:00:00']);
+        $tanggal = Carbon::now('Asia/Jakarta')->addDays(rand(500, 600))->toDateString();
         $slotStr = "{$this->lapangan->id}#15:00 - 16:00";
 
         $response = $this->actingAs($this->penyewa)
@@ -1172,7 +1174,8 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_tamu_pilih_slot_bayar_sekarang_diarahkan_login_lalu_langsung_ke_pembayaran_setelah_login(): void
     {
-        $tanggal = Carbon::tomorrow('Asia/Jakarta')->toDateString();
+        $this->lapangan->update(['status' => Lapangan::STATUS_AKTIF, 'jam_buka' => '07:00:00', 'jam_tutup' => '23:00:00']);
+        $tanggal = Carbon::now('Asia/Jakarta')->addDays(rand(601, 700))->toDateString();
         $slotStr = "{$this->lapangan->id}#16:00 - 17:00";
 
         // 1. Tamu klik Bayar Sekarang
@@ -1195,5 +1198,95 @@ class PenyewaAndPaymentTest extends TestCase
         $loginRes->assertRedirect();
         $targetUrl = $loginRes->headers->get('Location');
         $this->assertStringContainsString('/pembayaran?booking_ids=', $targetUrl);
+    }
+
+    /**
+     * Endpoint asinkron /pesanan/status-check mengembalikan status pesanan, URL webmail, dan kontak petugas.
+     */
+    public function test_status_check_endpoint_and_webmail_url_generation(): void
+    {
+        $uniqueBooking = Booking::create([
+            'kode_booking' => 'GRS-CHK-' . strtoupper(Str::random(6)),
+            'kode_e_ticket' => 'ETK-CHK-' . strtoupper(Str::random(8)),
+            'user_id' => $this->penyewa->id,
+            'lapangan_id' => $this->lapangan->id,
+            'tipe_booking' => Booking::TIPE_ONLINE,
+            'nama_pemesan' => $this->penyewa->nama,
+            'email_pemesan' => 'testuser@gmail.com',
+            'tanggal' => Carbon::now('Asia/Jakarta')->toDateString(),
+            'jam_mulai' => '10:00:00',
+            'jam_selesai' => '11:00:00',
+            'total_harga' => 75000,
+            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+            'status_booking' => Booking::STATUS_TERKONFIRMASI,
+        ]);
+
+        $response = $this->actingAs($this->penyewa)
+            ->getJson(route('pesanan.status_check'));
+
+        $response->assertStatus(200);
+        $response->assertJson(['success' => true]);
+        $response->assertJsonStructure([
+            'success',
+            'server_time',
+            'bookings' => [
+                '*' => [
+                    'id',
+                    'kode_booking',
+                    'kode_e_ticket',
+                    'status_booking',
+                    'status_bayar',
+                    'is_scanned',
+                    'nama_court',
+                    'nama_gor',
+                    'webmail_url',
+                    'kontak_petugas',
+                    'pdf_url',
+                ]
+            ]
+        ]);
+
+        $bookings = $response->json('bookings');
+        $found = collect($bookings)->firstWhere('id', $uniqueBooking->id);
+        $this->assertNotNull($found);
+        $this->assertEquals('https://mail.google.com/', $found['webmail_url']);
+        $this->assertEquals(Booking::STATUS_TERKONFIRMASI, $found['status_booking']);
+    }
+
+    /**
+     * Seluruh mailable di Garés selalu menggunakan nama pengirim 'Garés'.
+     */
+    public function test_mailable_sender_name_is_always_gares(): void
+    {
+        $dummyBooking = Booking::create([
+            'kode_booking' => 'GRS-MAIL-' . strtoupper(Str::random(6)),
+            'kode_e_ticket' => 'ETK-MAIL-' . strtoupper(Str::random(8)),
+            'user_id' => $this->penyewa->id,
+            'lapangan_id' => $this->lapangan->id,
+            'tipe_booking' => Booking::TIPE_ONLINE,
+            'nama_pemesan' => $this->penyewa->nama,
+            'email_pemesan' => $this->penyewa->email,
+            'tanggal' => Carbon::now('Asia/Jakarta')->toDateString(),
+            'jam_mulai' => '11:00:00',
+            'jam_selesai' => '12:00:00',
+            'total_harga' => 75000,
+            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+            'status_booking' => Booking::STATUS_TERKONFIRMASI,
+        ]);
+
+        $m1 = new \App\Mail\ETicketConfirmedMail($dummyBooking);
+        $this->assertEquals('Garés', $m1->envelope()->from->name);
+
+        $m2 = new \App\Mail\VerifikasiDuaLangkahMail($this->penyewa, '123456');
+        $this->assertEquals('Garés', $m2->envelope()->from->name);
+
+        $m3 = new \App\Mail\SambutanLoginMail($this->penyewa, '127.0.0.1');
+        $this->assertEquals('Garés', $m3->envelope()->from->name);
+
+        $m4 = new \App\Mail\TerimaKasihOfflineMail($dummyBooking);
+        $this->assertEquals('Garés', $m4->envelope()->from->name);
+
+        $m5 = new \App\Mail\PengingatJadwalMail($dummyBooking, 'h1');
+        $this->assertEquals('Garés', $m5->envelope()->from->name);
     }
 }

@@ -113,16 +113,23 @@
 
                 <!-- Kolom 3: Status Badge -->
                 <div class="col-span-2">
-                    @if($isPending)
+                    @if($item->status_booking === \App\Models\Booking::STATUS_MENUNGGU)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-100">
                             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                            <span>Menunggu Bayar</span>
+                            <span>Pending</span>
                         </span>
                     @elseif($isTerkonfirmasi)
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-[#0F5B85] border border-sky-100">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#2C99D6]"></span>
-                            <span>Terkonfirmasi</span>
-                        </span>
+                        @if($item->scanned_at)
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                <span>Terkonfirmasi · Sudah Check-in</span>
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-[#0F5B85] border border-sky-100">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#2C99D6]"></span>
+                                <span>Terkonfirmasi</span>
+                            </span>
+                        @endif
                     @elseif($isReject)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-[#EB2F33] border border-red-100">
                             <span class="w-1.5 h-1.5 rounded-full bg-[#EB2F33]"></span>
@@ -299,14 +306,22 @@
             document.getElementById('detail-harga').innerText = b.total_harga_formatted + ' (' + b.metode_pembayaran + ')';
 
             const statusBadge = document.getElementById('detail-status-badge');
-            statusBadge.innerText = b.status_booking;
             if (b.status_booking === 'terkonfirmasi') {
-                statusBadge.className = 'font-bold uppercase px-2 py-0.5 rounded text-[10px] bg-sky-100 text-[#0F5B85]';
+                if (b.scanned_at) {
+                    statusBadge.innerText = 'TERKONFIRMASI (SUDAH CHECK-IN)';
+                    statusBadge.className = 'font-bold uppercase px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200';
+                } else {
+                    statusBadge.innerText = 'TERKONFIRMASI';
+                    statusBadge.className = 'font-bold uppercase px-2 py-0.5 rounded text-[10px] bg-sky-100 text-[#0F5B85]';
+                }
             } else if (b.status_booking === 'selesai') {
+                statusBadge.innerText = 'SELESAI';
                 statusBadge.className = 'font-bold uppercase px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800';
             } else if (b.status_booking === 'menunggu') {
+                statusBadge.innerText = 'PENDING';
                 statusBadge.className = 'font-bold uppercase px-2 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800';
             } else {
+                statusBadge.innerText = b.status_booking;
                 statusBadge.className = 'font-bold uppercase px-2 py-0.5 rounded text-[10px] bg-red-100 text-[#EB2F33]';
             }
 

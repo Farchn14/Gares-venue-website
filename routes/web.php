@@ -53,6 +53,7 @@ Route::post('/keranjang/tambah', [PenyewaController::class, 'tambahKeranjang'])-
 Route::post('/pesan/langsung', [PenyewaController::class, 'pesanLangsung'])->name('pesan.langsung');
 
 Route::get('/pesanan', [PenyewaController::class, 'pesanan'])->name('pesanan.index');
+Route::get('/pesanan/status-check', [PenyewaController::class, 'cekStatusPesananJson'])->name('pesanan.status_check')->middleware('auth');
 Route::delete('/keranjang/{booking}', [PenyewaController::class, 'hapusKeranjang'])->name('keranjang.hapus')->middleware('auth');
 Route::post('/keranjang/hapus-massal', [PenyewaController::class, 'hapusKeranjangMassal'])->name('keranjang.hapus_massal')->middleware('auth');
 Route::post('/riwayat/hapus-massal', [PenyewaController::class, 'hapusRiwayatMassal'])->name('riwayat.hapus_massal')->middleware('auth');

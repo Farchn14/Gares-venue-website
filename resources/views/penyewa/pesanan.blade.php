@@ -150,7 +150,22 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-700">
                             @forelse($pesananItems as $pesanan)
-                                <tr class="hover:bg-slate-50/60 transition-colors">
+                                @php
+                                    $pemesanEmail = $pesanan->email_pemesan ?? $pesanan->user?->email ?? '';
+                                    $webmailUrl = 'https://mail.google.com/';
+                                    if (str_contains(strtolower($pemesanEmail), '@yahoo.')) {
+                                        $webmailUrl = 'https://mail.yahoo.com/';
+                                    } elseif (str_contains(strtolower($pemesanEmail), '@outlook.') || str_contains(strtolower($pemesanEmail), '@hotmail.')) {
+                                        $webmailUrl = 'https://outlook.live.com/';
+                                    }
+                                    $kontakPetugasHp = $pesanan->petugas?->no_hp ?? '0811-2233-4455';
+                                    $kontakPetugasClean = preg_replace('/[^0-9]/', '', $kontakPetugasHp);
+                                    if (str_starts_with($kontakPetugasClean, '0')) {
+                                        $kontakPetugasClean = '62' . substr($kontakPetugasClean, 1);
+                                    }
+                                    $isRejectable = ($pesanan->scanned_at === null && (!$pesanan->batas_reject_at || \Carbon\Carbon::now()->lessThan($pesanan->batas_reject_at)));
+                                @endphp
+                                <tr id="pesanan-row-{{ $pesanan->id }}" class="hover:bg-slate-50/60 transition-colors">
                                     <!-- Lapangan & Jadwal -->
                                     <td class="p-4 pl-6">
                                         <div class="flex items-center gap-3">
@@ -170,42 +185,65 @@
                                     </td>
 
                                     <!-- Status -->
-                                    <td class="p-4">
+                                    <td class="p-4" id="status-cell-{{ $pesanan->id }}">
                                         @if($pesanan->status_booking === 'terkonfirmasi')
-                                            <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">
-                                                Terkonfirmasi
-                                            </span>
-                                            <p class="text-[11px] text-slate-400 mt-1">Silakan datang ke lapangan</p>
+                                            @if($pesanan->scanned_at)
+                                                <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    Terkonfirmasi · Sudah Check-in
+                                                </span>
+                                                <p class="text-[11px] text-emerald-600 mt-1">Sudah check-in di venue &bull; Selamat bermain!</p>
+                                            @else
+                                                <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">
+                                                    Terkonfirmasi
+                                                </span>
+                                                <p class="text-[11px] text-slate-500 mt-1">Lihat dan cek email anda untuk mendapatkan e-ticket</p>
+                                            @endif
                                         @elseif($pesanan->status_booking === 'menunggu' && $pesanan->status_bayar === 'lunas')
                                             <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-[#2C99D6] border border-sky-200">
-                                                Menunggu Konfirmasi Petugas
+                                                Menunggu Konfirmasi
                                             </span>
-                                            <p class="text-[11px] text-slate-400 mt-1">Pembayaran lunas &bull; Menunggu approval petugas</p>
+                                            <p class="text-[11px] text-slate-400 mt-1">menunggu konfirmasi dari petugas</p>
                                         @elseif($pesanan->status_booking === 'menunggu')
                                             <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700">
                                                 Menunggu Bayar
                                             </span>
                                             <p class="text-[11px] text-slate-400 mt-1">Selesaikan sebelum waktu habis</p>
+                                        @else
+                                            <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                                                {{ ucfirst($pesanan->status_booking) }}
+                                            </span>
                                         @endif
                                     </td>
 
                                     <!-- Aksi & Ketentuan -->
-                                    <td class="p-4 pr-6 text-right">
-                                        @php
-                                            $isRejectable = ($pesanan->scanned_at === null && (!$pesanan->batas_reject_at || \Carbon\Carbon::now()->lessThan($pesanan->batas_reject_at)));
-                                        @endphp
-
+                                    <td class="p-4 pr-6 text-right" id="action-cell-{{ $pesanan->id }}">
                                         @if($pesanan->status_booking === 'terkonfirmasi')
-                                            <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
-                                                <!-- Tombol Detail Pesanan (E-Ticket Resmi via Email) -->
-                                                <button type="button" onclick="bukaModalDetailTerkonfirmasi('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pesanan->email_pemesan ?? $pesanan->user?->email ?? '-') }}', '{{ addslashes($pesanan->no_hp_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}', '{{ $pesanan->kode_e_ticket }}')"
+                                            <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2 flex-wrap">
+                                                <!-- Tombol Cek Email E-Ticket -->
+                                                <a href="{{ $webmailUrl }}" target="_blank" rel="noopener noreferrer"
+                                                   class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0F5B85] border border-sky-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                                                   title="Buka kotak masuk email untuk melihat E-Ticket resmi">
+                                                    <i class="ri-mail-check-line text-sm text-[#2C99D6]"></i>
+                                                    <span>Cek Email E-Ticket</span>
+                                                </a>
+
+                                                <!-- Tombol Unduh PDF -->
+                                                <a href="{{ route('pesanan.eticket.pdf', $pesanan->id) }}"
+                                                   class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                                                   title="Unduh E-Ticket format PDF">
+                                                    <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
+                                                    <span>Unduh PDF</span>
+                                                </a>
+
+                                                <!-- Tombol Detail Pesanan -->
+                                                <button type="button" onclick="bukaModalDetailTerkonfirmasi('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pemesanEmail ?: '-') }}', '{{ addslashes($pesanan->no_hp_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}', '{{ $pesanan->kode_e_ticket }}', '{{ route('pesanan.eticket.pdf', $pesanan->id) }}', '{{ $webmailUrl }}', '{{ $kontakPetugasHp }}')"
                                                         class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
                                                     <i class="ri-file-list-3-line text-sm"></i>
-                                                    <span>Detail Pesanan</span>
+                                                    <span>Detail</span>
                                                 </button>
 
                                                 <!-- Tombol WA Petugas -->
-                                                <a href="https://wa.me/6281234567890?text=Halo%20Petugas%20Garés,%20saya%20pemesan%20tiket%20{{ $pesanan->kode_e_ticket }}" target="_blank"
+                                                <a href="https://wa.me/{{ $kontakPetugasClean }}?text=Halo%20Petugas%20Garés,%20saya%20pemesan%20tiket%20{{ $pesanan->kode_e_ticket }}" target="_blank"
                                                    class="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1.5 transition-colors">
                                                     <i class="ri-whatsapp-line"></i>
                                                     <span>WA Petugas</span>
@@ -215,7 +253,7 @@
                                                 @if($isRejectable)
                                                     <form method="POST" action="{{ route('pesanan.reject', $pesanan->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini? Dana akan diproses refund.')">
                                                         @csrf
-                                                        <button type="submit" class="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-[#EB2F33] hover:bg-red-100 font-bold text-xs transition-colors">
+                                                        <button type="submit" class="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-[#EB2F33] hover:bg-red-100 font-bold text-xs transition-colors cursor-pointer">
                                                             Reject
                                                         </button>
                                                     </form>
@@ -230,14 +268,14 @@
 
                                         @elseif($pesanan->status_booking === 'menunggu' && $pesanan->status_bayar === 'lunas')
                                             <!-- Menunggu Konfirmasi Petugas (Sudah Dibayar) -->
-                                            <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
-                                                <button type="button" onclick="bukaModalDetailPending('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pesanan->email_pemesan ?? $pesanan->user?->email ?? '-') }}', '{{ addslashes($pesanan->telepon_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}')"
+                                            <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2 flex-wrap">
+                                                <button type="button" onclick="bukaModalDetailPending('{{ addslashes($pesanan->lapangan->nama_gor) }}', '{{ addslashes($pesanan->nama_pemesan) }}', '{{ addslashes($pemesanEmail ?: '-') }}', '{{ addslashes($pesanan->telepon_pemesan ?? $pesanan->user?->no_hp ?? '-') }}', '{{ addslashes($pesanan->lapangan->nama_court) }}', '{{ \Carbon\Carbon::parse($pesanan->tanggal)->locale('id')->isoFormat('D MMMM Y') }}', '{{ substr($pesanan->jam_mulai, 0, 5) }}–{{ substr($pesanan->jam_selesai, 0, 5) }} WIB', 'Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}', '{{ $pesanan->kode_booking }}', '{{ $kontakPetugasHp }}')"
                                                         class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0F5B85] border border-sky-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
                                                     <i class="ri-file-list-3-line text-sm text-[#2C99D6]"></i>
                                                     <span>Detail Pesanan</span>
                                                 </button>
 
-                                                <a href="https://wa.me/6281234567890?text=Halo%20Petugas%20Garés,%20saya%20telah%20membayar%20booking%20{{ $pesanan->kode_booking }}" target="_blank"
+                                                <a href="https://wa.me/{{ $kontakPetugasClean }}?text=Halo%20Petugas%20Garés,%20saya%20telah%20membayar%20booking%20{{ $pesanan->kode_booking }}" target="_blank"
                                                    class="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1.5 transition-colors">
                                                     <i class="ri-whatsapp-line"></i>
                                                     <span>WA Petugas</span>
@@ -363,6 +401,16 @@
                                             Rp {{ number_format($riwayat->total_harga, 0, ',', '.') }}
                                         </td>
                                         <td class="p-4 pr-6 text-right space-x-1.5">
+                                            @if(in_array($riwayat->status_booking, ['selesai', 'terkonfirmasi']))
+                                                <!-- Unduh PDF E-Ticket -->
+                                                <a href="{{ route('pesanan.eticket.pdf', $riwayat->id) }}"
+                                                   class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                                                   title="Unduh Dokumen E-Ticket PDF">
+                                                    <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
+                                                    <span>Unduh PDF</span>
+                                                </a>
+                                            @endif
+
                                             <!-- Tombol Pesan Lagi -->
                                             <a href="{{ route('lapangan.show', $riwayat->lapangan_id) }}"
                                                class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs inline-block shadow-sm">
@@ -463,9 +511,126 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2">
+        <!-- Kontak Petugas & CS Garés -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+            <div>
+                <span class="text-[10px] text-slate-400 block font-medium uppercase tracking-wider">Bantuan Venue / Darurat</span>
+                <span class="font-bold text-slate-800">Petugas: <span id="conf-kontak-petugas">0811-2233-4455</span></span>
+                <span class="text-[11px] text-slate-500 block">CS Garés: 0811-2233-4455 &bull; cs@gares.id</span>
+            </div>
+            <a id="conf-link-wa-petugas" href="https://wa.me/6281122334455" target="_blank"
+               class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs inline-flex items-center gap-1 shadow-2xs transition-colors">
+                <i class="ri-whatsapp-line"></i> Hubungi
+            </a>
+        </div>
+
+        <!-- Tombol Aksi Cepat Cek Email & Unduh PDF -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+            <a id="conf-btn-webmail" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer"
+               class="py-2.5 px-3 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors">
+                <i class="ri-mail-open-line text-sm"></i>
+                <span>Cek Email</span>
+            </a>
+            <a id="conf-btn-pdf" href="#"
+               class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
+                <span>Unduh PDF</span>
+            </a>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
             <button type="button" onclick="tutupModalDetailTerkonfirmasi()" class="w-full py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
                 Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL NOTIFIKASI REALTIME BOOKING DIKONFIRMASI           -->
+<!-- ========================================================= -->
+<div id="modal-notif-konfirmasi" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl shrink-0">
+                    <i class="ri-checkbox-circle-fill"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Pesanan Telah Dikonfirmasi! 🎉</h3>
+                    <p class="text-[11px] text-slate-400">Petugas telah memvalidasi jadwal booking Anda</p>
+                </div>
+            </div>
+            <button type="button" onclick="tutupModalNotifKonfirmasi()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">
+                <i class="ri-close-line text-xl"></i>
+            </button>
+        </div>
+
+        <!-- Banner Info E-Ticket -->
+        <div class="p-4 rounded-2xl bg-sky-50/80 border border-sky-200/80 space-y-2 text-xs">
+            <div class="flex items-start gap-2.5 text-sky-900">
+                <i class="ri-mail-send-line text-xl text-[#2C99D6] shrink-0 mt-0.5"></i>
+                <div>
+                    <span class="font-bold block text-slate-900">E-Ticket &amp; Barcode Terkirim ke Email</span>
+                    <p class="text-[11px] text-slate-600 leading-relaxed mt-1">
+                        E-Ticket beserta Barcode/QR Code resmi dan lampiran PDF telah otomatis dikirimkan ke email <span id="notif-user-email" class="font-bold text-[#0F5B85]">-</span>. Silakan buka email Anda untuk memeriksa tiket.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rincian Pesanan Singkat -->
+        <div class="text-xs text-slate-600 space-y-2 bg-slate-50/70 p-4 rounded-2xl border border-slate-100">
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Venue:</span>
+                <span class="font-bold text-slate-900 text-right" id="notif-venue-name">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Court:</span>
+                <span class="font-bold text-[#0F5B85]" id="notif-court-name">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Jadwal:</span>
+                <span class="font-bold text-slate-800 text-right" id="notif-jadwal-sesi">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-200/60 pb-1.5">
+                <span class="text-slate-400 font-medium">Kode E-Ticket:</span>
+                <span class="font-mono font-bold text-[#2C99D6]" id="notif-kode-eticket">-</span>
+            </div>
+            <div class="flex justify-between pt-0.5">
+                <span class="text-slate-400 font-medium">Kontak Petugas:</span>
+                <span class="font-bold text-emerald-700" id="notif-kontak-petugas">0811-2233-4455</span>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="space-y-2 pt-1">
+            <a id="notif-link-webmail" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer"
+               class="w-full py-3 px-4 rounded-2xl bg-[#2C99D6] hover:bg-[#2284bc] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer">
+                <i class="ri-mail-open-line text-base"></i>
+                <span>Cek &amp; Lihat E-Ticket Mu Sekarang</span>
+            </a>
+
+            <div class="grid grid-cols-2 gap-2">
+                <a id="notif-link-pdf" href="#"
+                   class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
+                    <span>Unduh PDF</span>
+                </a>
+                <a id="notif-link-wa" href="https://wa.me/6281122334455" target="_blank"
+                   class="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="ri-whatsapp-line text-sm"></i>
+                    <span>WA Petugas</span>
+                </a>
+            </div>
+
+            <p class="text-[11px] text-center text-slate-400 pt-1">
+                Kendala tiket? Hubungi CS Garés: <strong>0811-2233-4455</strong> / <strong>cs@gares.id</strong>
+            </p>
+
+            <button type="button" onclick="tutupModalNotifKonfirmasi()"
+                    class="w-full py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-700 transition-colors cursor-pointer">
+                Nanti Saja
             </button>
         </div>
     </div>
@@ -532,6 +697,19 @@
                 <span class="text-slate-400 font-medium">Total Pembayaran:</span>
                 <span class="font-extrabold text-[#2C99D6] text-sm" id="pending-total-bayar">-</span>
             </div>
+        </div>
+
+        <!-- Kontak Petugas & CS Garés -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+            <div>
+                <span class="text-[10px] text-slate-400 block font-medium uppercase tracking-wider">Bantuan Venue / Darurat</span>
+                <span class="font-bold text-slate-800">Petugas: <span id="pending-kontak-petugas">0811-2233-4455</span></span>
+                <span class="text-[11px] text-slate-500 block">CS Garés: 0811-2233-4455 &bull; cs@gares.id</span>
+            </div>
+            <a id="pending-link-wa-petugas" href="https://wa.me/6281122334455" target="_blank"
+               class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs inline-flex items-center gap-1 shadow-2xs transition-colors">
+                <i class="ri-whatsapp-line"></i> Hubungi
+            </a>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2">
@@ -678,7 +856,7 @@
     }
 
     // Modal Detail Pesanan Pending
-    function bukaModalDetailPending(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking) {
+    function bukaModalDetailPending(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking, kontakPetugas) {
         document.getElementById('pending-venue-name').innerText = gor;
         document.getElementById('pending-nama-pemesan').innerText = pemesan;
         document.getElementById('pending-email-pemesan').innerText = email;
@@ -687,6 +865,15 @@
         document.getElementById('pending-jadwal-sesi').innerText = tanggal + ' • ' + jam;
         document.getElementById('pending-total-bayar').innerText = total;
         document.getElementById('pending-kode-booking').innerText = kodeBooking;
+
+        if (kontakPetugas) {
+            const span = document.getElementById('pending-kontak-petugas');
+            if (span) span.innerText = kontakPetugas;
+            let cleanHp = kontakPetugas.replace(/[^0-9]/g, '');
+            if (cleanHp.startsWith('0')) cleanHp = '62' + cleanHp.substring(1);
+            const linkWa = document.getElementById('pending-link-wa-petugas');
+            if (linkWa) linkWa.href = 'https://wa.me/' + cleanHp + '?text=Halo%20Petugas%20Garés,%20booking%20' + kodeBooking;
+        }
 
         const modal = document.getElementById('modal-detail-pending');
         if (modal) modal.classList.remove('hidden');
@@ -698,7 +885,7 @@
     }
 
     // Modal Detail Pesanan Terkonfirmasi (Tanpa Barcode di Web)
-    function bukaModalDetailTerkonfirmasi(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking, kodeEticket) {
+    function bukaModalDetailTerkonfirmasi(gor, pemesan, email, telepon, court, tanggal, jam, total, kodeBooking, kodeEticket, pdfUrl, webmailUrl, kontakPetugas) {
         document.getElementById('conf-venue-name').innerText = gor;
         document.getElementById('conf-nama-pemesan').innerText = pemesan;
         document.getElementById('conf-email-pemesan').innerText = email;
@@ -709,6 +896,23 @@
         document.getElementById('conf-kode-booking').innerText = kodeBooking;
         document.getElementById('conf-kode-eticket').innerText = kodeEticket || kodeBooking;
 
+        if (pdfUrl) {
+            const btnPdf = document.getElementById('conf-btn-pdf');
+            if (btnPdf) btnPdf.href = pdfUrl;
+        }
+        if (webmailUrl) {
+            const btnMail = document.getElementById('conf-btn-webmail');
+            if (btnMail) btnMail.href = webmailUrl;
+        }
+        if (kontakPetugas) {
+            const spanPetugas = document.getElementById('conf-kontak-petugas');
+            if (spanPetugas) spanPetugas.innerText = kontakPetugas;
+            let cleanHp = kontakPetugas.replace(/[^0-9]/g, '');
+            if (cleanHp.startsWith('0')) cleanHp = '62' + cleanHp.substring(1);
+            const waPetugas = document.getElementById('conf-link-wa-petugas');
+            if (waPetugas) waPetugas.href = 'https://wa.me/' + cleanHp + '?text=Halo%20Petugas%20Garés,%20tiket%20' + (kodeEticket || kodeBooking);
+        }
+
         const modal = document.getElementById('modal-detail-terkonfirmasi');
         if (modal) modal.classList.remove('hidden');
     }
@@ -717,6 +921,131 @@
         const modal = document.getElementById('modal-detail-terkonfirmasi');
         if (modal) modal.classList.add('hidden');
     }
+
+    // Modal Realtime Notifikasi Konfirmasi
+    function tampilkanModalNotifKonfirmasi(b) {
+        document.getElementById('notif-venue-name').innerText = b.nama_gor;
+        document.getElementById('notif-court-name').innerText = b.nama_court;
+        document.getElementById('notif-jadwal-sesi').innerText = b.tanggal_formatted + ' • ' + b.jam_sesi;
+        document.getElementById('notif-kode-eticket').innerText = b.kode_e_ticket || b.kode_booking;
+        document.getElementById('notif-user-email').innerText = b.email_pemesan || 'Email Anda';
+        document.getElementById('notif-kontak-petugas').innerText = b.kontak_petugas;
+
+        document.getElementById('notif-link-webmail').href = b.webmail_url;
+        document.getElementById('notif-link-pdf').href = b.pdf_url;
+        let cleanHp = (b.kontak_petugas || '6281122334455').replace(/[^0-9]/g, '');
+        if (cleanHp.startsWith('0')) cleanHp = '62' + cleanHp.substring(1);
+        document.getElementById('notif-link-wa').href = 'https://wa.me/' + cleanHp + '?text=Halo%20Petugas%20Garés,%20saya%20pemesan%20tiket%20' + (b.kode_e_ticket || b.kode_booking);
+
+        const modal = document.getElementById('modal-notif-konfirmasi');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function tutupModalNotifKonfirmasi() {
+        const modal = document.getElementById('modal-notif-konfirmasi');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // State pesanan aktif untuk deteksi transisi realtime
+    window.knownBookingStates = {
+        @foreach($pesananItems as $p)
+            {{ $p->id }}: '{{ $p->status_booking }}',
+        @endforeach
+    };
+
+    function perbaruiBarisPesananDOM(b) {
+        const statusCell = document.getElementById('status-cell-' + b.id);
+        const actionCell = document.getElementById('action-cell-' + b.id);
+        if (!statusCell || !actionCell) return;
+
+        if (b.status_booking === 'terkonfirmasi') {
+            if (b.is_scanned) {
+                statusCell.innerHTML = `
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Terkonfirmasi · Sudah Check-in
+                    </span>
+                    <p class="text-[11px] text-emerald-600 mt-1">Sudah check-in di venue &bull; Selamat bermain!</p>
+                `;
+            } else {
+                statusCell.innerHTML = `
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">
+                        Terkonfirmasi
+                    </span>
+                    <p class="text-[11px] text-slate-500 mt-1">Lihat dan cek email anda untuk mendapatkan e-ticket</p>
+                `;
+            }
+
+            let cleanHp = (b.kontak_petugas || '6281122334455').replace(/[^0-9]/g, '');
+            if (cleanHp.startsWith('0')) cleanHp = '62' + cleanHp.substring(1);
+
+            actionCell.innerHTML = `
+                <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2 flex-wrap">
+                    <a href="${b.webmail_url}" target="_blank" rel="noopener noreferrer"
+                       class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0F5B85] border border-sky-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                       title="Buka kotak masuk email untuk melihat E-Ticket resmi">
+                        <i class="ri-mail-check-line text-sm text-[#2C99D6]"></i>
+                        <span>Cek Email E-Ticket</span>
+                    </a>
+                    <a href="${b.pdf_url}"
+                       class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                       title="Unduh E-Ticket format PDF">
+                        <i class="ri-file-pdf-2-line text-sm text-red-500"></i>
+                        <span>Unduh PDF</span>
+                    </a>
+                    <button type="button" onclick="bukaModalDetailTerkonfirmasi('${b.nama_gor.replace(/'/g, "\\'")}', 'Nama Pemesan', '${b.email_pemesan.replace(/'/g, "\\'")}', '-', '${b.nama_court.replace(/'/g, "\\'")}', '${b.tanggal_formatted}', '${b.jam_sesi}', '${b.total_harga_formatted}', '${b.kode_booking}', '${b.kode_e_ticket}', '${b.pdf_url}', '${b.webmail_url}', '${b.kontak_petugas}')"
+                            class="px-3.5 py-1.5 rounded-xl bg-[#2C99D6] hover:bg-[#2284bc] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
+                        <i class="ri-file-list-3-line text-sm"></i>
+                        <span>Detail</span>
+                    </button>
+                    <a href="https://wa.me/${cleanHp}?text=Halo%20Petugas%20Garés,%20saya%20pemesan%20tiket%20${b.kode_e_ticket || b.kode_booking}" target="_blank"
+                       class="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1.5 transition-colors">
+                        <i class="ri-whatsapp-line"></i>
+                        <span>WA Petugas</span>
+                    </a>
+                </div>
+            `;
+        } else if (b.status_booking === 'selesai') {
+            statusCell.innerHTML = `
+                <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Selesai
+                </span>
+                <p class="text-[11px] text-slate-500 mt-1">Sesi bermain telah usai</p>
+            `;
+        }
+    }
+
+    async function periksaStatusPesananAsinkron() {
+        try {
+            const response = await fetch("{{ route('pesanan.status_check') }}", {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                }
+            });
+            if (!response.ok) return;
+            const res = await response.json();
+            if (!res.success || !Array.isArray(res.bookings)) return;
+
+            res.bookings.forEach(booking => {
+                const prevStatus = window.knownBookingStates[booking.id];
+
+                // Jika sebelumnya menunggu dan kini beralih menjadi terkonfirmasi: munculkan modal dan update DOM
+                if (prevStatus === 'menunggu' && booking.status_booking === 'terkonfirmasi') {
+                    window.knownBookingStates[booking.id] = 'terkonfirmasi';
+                    tampilkanModalNotifKonfirmasi(booking);
+                    perbaruiBarisPesananDOM(booking);
+                } else if (booking.status_booking !== prevStatus) {
+                    window.knownBookingStates[booking.id] = booking.status_booking;
+                    perbaruiBarisPesananDOM(booking);
+                }
+            });
+        } catch (e) {
+            // Abaikan gangguan koneksi sementara
+        }
+    }
+
+    // Polling ringan status pesanan setiap 6 detik
+    setInterval(periksaStatusPesananAsinkron, 6000);
 
     // Modal E-Ticket Lengkap (Fallback kompatibilitas)
     function bukaModalETicket(code, booking, court, gor, pemesan, email, waktuPesan, jadwal, total, pdfUrl) {

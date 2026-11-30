@@ -143,6 +143,38 @@
             </tr>
         </table>
 
+        <!-- Barcode & QR Box Sesuai E-Ticket Resmi -->
+        <table style="width: 100%; margin-bottom: 18px; background: #f8fafc; border: 1.5px dashed #2C99D6; border-radius: 14px; padding: 14px; text-align: center;">
+            <tr>
+                <td style="width: 40%; text-align: center; vertical-align: middle; padding-right: 12px; border-right: 1px dashed #cbd5e1;">
+                    @if(!empty($qrCodeUrl))
+                        <div style="background: #ffffff; padding: 6px; border: 1px solid #cbd5e1; border-radius: 10px; display: inline-block;">
+                            <img src="{{ $qrCodeUrl }}" alt="QR Code" width="120" height="120" style="display: block;" />
+                        </div>
+                    @endif
+                    <div style="font-size: 9px; font-weight: bold; color: #64748b; margin-top: 5px; text-transform: uppercase; letter-spacing: 0.5px;">
+                        Pindai QR saat Check-in
+                    </div>
+                </td>
+                <td style="width: 60%; text-align: center; vertical-align: middle; padding-left: 12px;">
+                    <div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: bold; letter-spacing: 0.5px; margin-bottom: 2px;">
+                        KODE E-TICKET
+                    </div>
+                    <div style="font-family: monospace; font-size: 18px; font-weight: 800; color: #2C99D6; letter-spacing: 1.5px; margin-bottom: 8px;">
+                        {{ $booking->kode_e_ticket ?? $booking->kode_booking }}
+                    </div>
+                    @if(!empty($barcodeSvg))
+                        <div style="margin: 0 auto; display: inline-block; max-width: 250px; overflow: hidden;">
+                            {!! $barcodeSvg !!}
+                        </div>
+                    @endif
+                    <div style="font-size: 9px; color: #94a3b8; margin-top: 4px;">
+                        Tunjukkan barcode / QR ini kepada petugas venue
+                    </div>
+                </td>
+            </tr>
+        </table>
+
         <!-- Kode Tiket & Booking Box -->
         <table style="width: 100%; margin-bottom: 15px;">
             <tr>

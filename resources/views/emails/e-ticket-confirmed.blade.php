@@ -110,6 +110,7 @@
                         <li>Petugas akan memindai tiket untuk verifikasi check-in langsung.</li>
                         <li>Tiket otomatis hangus jika tidak hadir di hari H dan belum di-scan petugas.</li>
                         <li>Setelah sesi selesai, Anda dapat memberikan ulasan dan rating di halaman Garés.</li>
+                        <li style="color: #2C99D6; font-weight: 600;">File dokumen E-Ticket resmi dalam format PDF juga telah dilampirkan langsung pada email ini untuk kemudahan penyimpanan offline.</li>
                     </ul>
                 </div>
             </td>

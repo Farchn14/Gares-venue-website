@@ -191,9 +191,8 @@ class AuthController extends Controller
             $counter++;
         }
 
-        // Generate kode OTP 6 digit untuk Email & Nomor HP
+        // Generate kode OTP 6 digit untuk Email (verifikasi email tanpa OTP telepon berbayar)
         $emailOtp = (string) rand(100000, 999999);
-        $phoneOtp = (string) rand(100000, 999999);
         $otpExpiresAt = Carbon::now()->addMinutes(15);
 
         $user = User::create([
@@ -202,7 +201,7 @@ class AuthController extends Controller
             'email' => $validated['email'],
             'email_verified_at' => null,
             'email_otp' => $emailOtp,
-            'phone_otp' => $phoneOtp,
+            'phone_otp' => null,
             'otp_expires_at' => $otpExpiresAt,
             'phone_verified_at' => null,
             'no_hp' => $noHp,
@@ -215,7 +214,7 @@ class AuthController extends Controller
             $user->id,
             User::ROLE_PENYEWA,
             'REGISTER_2_LANGKAH',
-            "Penyewa baru {$user->nama} mendaftar. Menunggu verifikasi 2 langkah (Email OTP dikirim, Simulasi OTP HP: {$phoneOtp}).",
+            "Penyewa baru {$user->nama} mendaftar. Menunggu verifikasi kode OTP email ({$user->email}).",
             $request->ip()
         );
 
@@ -247,16 +246,15 @@ class AuthController extends Controller
         // Simpan sesi pending verifikasi
         session([
             'pending_verification_user_id' => $user->id,
-            'simulasi_phone_otp' => $phoneOtp,
         ]);
 
         if ($mailTerkirim) {
             return redirect()->route('auth.verifikasi')
-                ->with('success', "Pendaftaran berhasil! Kode OTP verifikasi telah dikirimkan ke email ({$user->email}) dan nomor HP ({$user->no_hp}).");
+                ->with('success', "Pendaftaran berhasil! Kode OTP verifikasi telah dikirimkan ke email Anda ({$user->email}).");
         }
 
         return redirect()->route('auth.verifikasi')
-            ->with('warning', "Pendaftaran berhasil disimpan. Namun pengiriman email OTP mengalami kendala ({$mailErrorMsg}). Silakan gunakan simulasi atau klik 'Kirim Ulang OTP'.");
+            ->with('warning', "Pendaftaran berhasil disimpan. Namun pengiriman email OTP mengalami kendala ({$mailErrorMsg}). Silakan periksa atau klik 'Kirim Ulang OTP'.");
     }
 
     /**
@@ -279,18 +277,15 @@ class AuthController extends Controller
     }
 
     /**
-     * Proses verifikasi OTP 2-langkah.
+     * Proses verifikasi OTP Email.
      */
     public function verifikasiOtp(Request $request): RedirectResponse
     {
         $request->validate([
             'email_otp' => ['required', 'string', 'size:6'],
-            'phone_otp' => ['required', 'string', 'size:6'],
         ], [
             'email_otp.required' => 'Kode OTP Email wajib diisi.',
             'email_otp.size' => 'Kode OTP Email harus 6 digit angka.',
-            'phone_otp.required' => 'Kode OTP Nomor HP wajib diisi.',
-            'phone_otp.size' => 'Kode OTP Nomor HP harus 6 digit angka.',
         ]);
 
         $userId = session('pending_verification_user_id') ?? Auth::id();
@@ -314,14 +309,7 @@ class AuthController extends Controller
             ]);
         }
 
-        // Verifikasi Phone OTP
-        if (trim($request->phone_otp) !== (string)$user->phone_otp) {
-            return back()->withInput()->withErrors([
-                'phone_otp' => 'Kode OTP Nomor HP tidak cocok atau salah.',
-            ]);
-        }
-
-        // Sukses verifikasi 2-langkah: aktifkan akun penuh
+        // Sukses verifikasi email: aktifkan akun penuh
         $user->update([
             'email_verified_at' => Carbon::now(),
             'phone_verified_at' => Carbon::now(),
@@ -334,12 +322,12 @@ class AuthController extends Controller
             $user->id,
             User::ROLE_PENYEWA,
             'VERIFIKASI_2_LANGKAH_SUKSES',
-            "Pengguna {$user->nama} ({$user->email}) berhasil menyelesaikan verifikasi 2 langkah (Email & Nomor HP).",
+            "Pengguna {$user->nama} ({$user->email}) berhasil menyelesaikan verifikasi kode OTP email.",
             $request->ip()
         );
 
         // Hapus session pending
-        session()->forget(['pending_verification_user_id', 'simulasi_phone_otp']);
+        session()->forget('pending_verification_user_id');
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -352,7 +340,7 @@ class AuthController extends Controller
         }
 
         return redirect()->route('beranda')
-            ->with('success', "Selamat, {$user->nama}! Akun Garés Anda telah aktif penuh dengan verifikasi 2 langkah.");
+            ->with('success', "Selamat, {$user->nama}! Akun Garés Anda telah aktif penuh dengan verifikasi email.");
     }
 
     /**
@@ -368,15 +356,12 @@ class AuthController extends Controller
         }
 
         $emailOtp = (string) rand(100000, 999999);
-        $phoneOtp = (string) rand(100000, 999999);
 
         $user->update([
             'email_otp' => $emailOtp,
-            'phone_otp' => $phoneOtp,
+            'phone_otp' => null,
             'otp_expires_at' => Carbon::now()->addMinutes(15),
         ]);
-
-        session(['simulasi_phone_otp' => $phoneOtp]);
 
         $mailTerkirim = false;
         $mailErrorMsg = null;
@@ -387,7 +372,7 @@ class AuthController extends Controller
                 $user->id,
                 User::ROLE_PENYEWA,
                 'RESEND_OTP_SUKSES',
-                "Kode OTP baru berhasil dikirimkan ulang ke {$user->email} dan {$user->no_hp}",
+                "Kode OTP baru berhasil dikirimkan ulang ke {$user->email}",
                 $request->ip()
             );
         } catch (\Throwable $e) {
@@ -403,10 +388,10 @@ class AuthController extends Controller
         }
 
         if ($mailTerkirim) {
-            return back()->with('success', "Kode OTP baru telah berhasil dikirimkan ke email ({$user->email}) dan nomor HP.");
+            return back()->with('success', "Kode OTP baru telah berhasil dikirimkan ke email ({$user->email}).");
         }
 
-        return back()->with('error', "Gagal mengirim kode OTP ke email ({$mailErrorMsg}). Pastikan server mail aktif atau gunakan simulasi SMS.");
+        return back()->with('error', "Gagal mengirim kode OTP ke email ({$mailErrorMsg}). Pastikan server mail aktif.");
     }
 
     /**

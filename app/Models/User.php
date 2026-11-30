@@ -76,8 +76,8 @@ class User extends Authenticatable
             return true;
         }
 
-        // Penyewa harus memiliki email_verified_at dan phone_verified_at
-        return !is_null($this->email_verified_at) && !is_null($this->phone_verified_at);
+        // Penyewa terverifikasi penuh setelah menyelesaikan verifikasi OTP email
+        return !is_null($this->email_verified_at);
     }
 
     /**

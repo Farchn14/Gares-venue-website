@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Services\BarcodeService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
@@ -30,6 +31,7 @@ class PengingatJadwalMail extends Mailable
     {
         $label = $this->tipePengingat === 'h1' ? 'Besok (H-1)' : 'Hari Ini (Segera Dimulai)';
         return new Envelope(
+            from: new Address(config('mail.from.address', 'garesvenue@gmail.com'), 'Garés'),
             subject: "Pengingat Jadwal Lapangan {$label} — {$this->booking->lapangan->nama_court} ({$this->booking->lapangan->nama_gor})",
         );
     }

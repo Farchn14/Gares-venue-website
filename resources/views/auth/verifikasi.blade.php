@@ -24,11 +24,11 @@
             </a>
             <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-[#0F5B85] border border-sky-100">
                 <i class="ri-shield-keyhole-line"></i>
-                <span>Verifikasi 2 Langkah Akun</span>
+                <span>Verifikasi Email Akun</span>
             </div>
-            <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Verifikasi Pendaftaran</h1>
+            <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Verifikasi Kode OTP</h1>
             <p class="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-                Demi keamanan reservasi, masukkan kode OTP 6 digit yang dikirimkan ke email dan nomor telepon Anda.
+                Demi keamanan reservasi, masukkan 6 digit kode OTP yang telah dikirimkan ke alamat email Anda.
             </p>
         </div>
 
@@ -43,19 +43,6 @@
                 <span class="font-bold text-slate-800">{{ $user->no_hp }}</span>
             </div>
         </div>
-
-        <!-- Fallback Simulasi SMS OTP saat Gateway Sandbox/Testing -->
-        @if(session('simulasi_phone_otp'))
-            <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                <div class="flex items-center gap-1.5 font-bold text-amber-800">
-                    <i class="ri-information-line text-sm"></i>
-                    <span>Simulasi Gateway SMS / WhatsApp:</span>
-                </div>
-                <p class="text-[11px] text-amber-700">
-                    Kode OTP SMS untuk pengujian Anda adalah: <strong class="font-mono text-sm text-amber-900 tracking-wider">{{ session('simulasi_phone_otp') }}</strong>
-                </p>
-            </div>
-        @endif
 
         @if(session('success'))
             <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
@@ -89,10 +76,10 @@
         <form method="POST" action="{{ route('auth.verifikasi.post') }}" class="space-y-4">
             @csrf
 
-            <!-- 1. Kode OTP Email -->
+            <!-- Kode OTP Email -->
             <div class="space-y-1.5">
                 <label for="email_otp" class="block text-xs font-bold text-slate-700">
-                    1. Kode OTP Email (6 Digit)
+                    Kode OTP Email (6 Digit)
                 </label>
                 <div class="relative">
                     <input type="text" name="email_otp" id="email_otp" maxlength="6" required autofocus placeholder="Contoh: 123456"
@@ -100,21 +87,6 @@
                            class="w-full px-4 py-3 rounded-xl border border-slate-200 font-mono font-bold text-center tracking-widest text-lg text-slate-800 placeholder-slate-300 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100 transition shadow-2xs">
                 </div>
                 @error('email_otp')
-                    <p class="text-[11px] text-[#EB2F33] font-semibold">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <!-- 2. Kode OTP Nomor Telepon -->
-            <div class="space-y-1.5">
-                <label for="phone_otp" class="block text-xs font-bold text-slate-700">
-                    2. Kode OTP Nomor HP (6 Digit)
-                </label>
-                <div class="relative">
-                    <input type="text" name="phone_otp" id="phone_otp" maxlength="6" required placeholder="Contoh: 654321"
-                           value="{{ old('phone_otp', session('simulasi_phone_otp')) }}"
-                           class="w-full px-4 py-3 rounded-xl border border-slate-200 font-mono font-bold text-center tracking-widest text-lg text-slate-800 placeholder-slate-300 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100 transition shadow-2xs">
-                </div>
-                @error('phone_otp')
                     <p class="text-[11px] text-[#EB2F33] font-semibold">{{ $message }}</p>
                 @enderror
             </div>

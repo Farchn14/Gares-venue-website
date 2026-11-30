@@ -114,7 +114,6 @@ class AuthAndRoleTest extends TestCase
 
         $user = User::where('email', $uniqueEmail)->first();
         $this->assertNotNull($user->email_otp);
-        $this->assertNotNull($user->phone_otp);
 
         $this->assertDatabaseHas('audit_log', [
             'user_id' => $user->id,
@@ -122,11 +121,10 @@ class AuthAndRoleTest extends TestCase
             'aksi' => 'REGISTER_2_LANGKAH',
         ]);
 
-        // Verifikasi 2-langkah OTP
+        // Verifikasi 2-langkah OTP (Khusus Email OTP tanpa SMS berbayar)
         $responseOtp = $this->withSession(['pending_verification_user_id' => $user->id])
             ->post(route('auth.verifikasi.post'), [
                 'email_otp' => $user->email_otp,
-                'phone_otp' => $user->phone_otp,
             ]);
 
         $responseOtp->assertRedirect(route('beranda'));
@@ -354,6 +352,6 @@ class AuthAndRoleTest extends TestCase
         // Halaman /verifikasi dapat dirender dengan alert success
         $resPage = $this->get(route('auth.verifikasi'));
         $resPage->assertStatus(200);
-        $resPage->assertSee('Verifikasi Pendaftaran');
+        $resPage->assertSee('Verifikasi Kode OTP');
     }
 }
