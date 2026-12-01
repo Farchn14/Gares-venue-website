@@ -139,8 +139,12 @@ class AdminController extends Controller
             'catatan' => ['nullable', 'string'],
             'fasilitas' => ['nullable', 'array'],
             'custom_fasilitas' => ['nullable', 'string'],
-            'jam_buka' => ['required', 'string'],
-            'jam_tutup' => ['required', 'string'],
+            'jam_buka' => ['nullable', 'required_without:jam_buka_weekday', 'date_format:H:i'],
+            'jam_tutup' => ['nullable', 'required_without:jam_tutup_weekday', 'date_format:H:i'],
+            'jam_buka_weekday' => ['nullable', 'required_without:jam_buka', 'date_format:H:i'],
+            'jam_tutup_weekday' => ['nullable', 'required_without:jam_tutup', 'date_format:H:i'],
+            'jam_buka_weekend' => ['nullable', 'date_format:H:i'],
+            'jam_tutup_weekend' => ['nullable', 'date_format:H:i'],
             'jam_mulai_lampu' => ['required', 'string'],
             'durasi_menit' => ['required', 'integer', 'min:30', 'max:180'],
             'status' => ['required', 'in:aktif,maintenance,nonaktif'],
@@ -218,8 +222,15 @@ class AdminController extends Controller
         }
 
         // Format waktu
-        $jamBuka = strlen($validated['jam_buka']) === 5 ? $validated['jam_buka'] . ':00' : $validated['jam_buka'];
-        $jamTutup = strlen($validated['jam_tutup']) === 5 ? $validated['jam_tutup'] . ':00' : $validated['jam_tutup'];
+        $weekdayOpen = $validated['jam_buka_weekday'] ?? $validated['jam_buka'];
+        $weekdayClose = $validated['jam_tutup_weekday'] ?? $validated['jam_tutup'];
+        $weekendOpen = $validated['jam_buka_weekend'] ?? $weekdayOpen;
+        $weekendClose = $validated['jam_tutup_weekend'] ?? $weekdayClose;
+        if ($weekdayClose <= $weekdayOpen || $weekendClose <= $weekendOpen) {
+            return back()->withInput()->withErrors(['jam_tutup_weekday' => 'Jam tutup harus lebih akhir daripada jam buka untuk weekday dan weekend.']);
+        }
+        $jamBuka = $weekdayOpen . ':00';
+        $jamTutup = $weekdayClose . ':00';
         $jamMulaiLampu = strlen($validated['jam_mulai_lampu']) === 5 ? $validated['jam_mulai_lampu'] . ':00' : $validated['jam_mulai_lampu'];
 
         $cabangOlahraga = $request->input('cabang_olahraga', []);
@@ -270,6 +281,10 @@ class AdminController extends Controller
                     'luas_court' => $courtData['luas_court'] ?? null,
                     'jam_buka' => $jamBuka,
                     'jam_tutup' => $jamTutup,
+                    'jam_buka_weekday' => $jamBuka,
+                    'jam_tutup_weekday' => $jamTutup,
+                    'jam_buka_weekend' => $weekendOpen . ':00',
+                    'jam_tutup_weekend' => $weekendClose . ':00',
                     'jam_mulai_lampu' => $jamMulaiLampu,
                     'durasi_menit' => $validated['durasi_menit'],
                     'status' => $courtData['status'] ?? $validated['status'],
@@ -354,8 +369,12 @@ class AdminController extends Controller
             'catatan' => ['nullable', 'string'],
             'fasilitas' => ['nullable', 'array'],
             'custom_fasilitas' => ['nullable', 'string'],
-            'jam_buka' => ['required', 'string'],
-            'jam_tutup' => ['required', 'string'],
+            'jam_buka' => ['nullable', 'required_without:jam_buka_weekday', 'date_format:H:i'],
+            'jam_tutup' => ['nullable', 'required_without:jam_tutup_weekday', 'date_format:H:i'],
+            'jam_buka_weekday' => ['nullable', 'required_without:jam_buka', 'date_format:H:i'],
+            'jam_tutup_weekday' => ['nullable', 'required_without:jam_tutup', 'date_format:H:i'],
+            'jam_buka_weekend' => ['nullable', 'date_format:H:i'],
+            'jam_tutup_weekend' => ['nullable', 'date_format:H:i'],
             'jam_mulai_lampu' => ['required', 'string'],
             'durasi_menit' => ['required', 'integer', 'min:30', 'max:180'],
             'status' => ['required', 'in:aktif,maintenance,nonaktif'],
@@ -427,8 +446,15 @@ class AdminController extends Controller
             $fasilitas = array_unique(array_merge($fasilitas, array_filter($customArr)));
         }
 
-        $jamBuka = strlen($validated['jam_buka']) === 5 ? $validated['jam_buka'] . ':00' : $validated['jam_buka'];
-        $jamTutup = strlen($validated['jam_tutup']) === 5 ? $validated['jam_tutup'] . ':00' : $validated['jam_tutup'];
+        $weekdayOpen = $validated['jam_buka_weekday'] ?? $validated['jam_buka'];
+        $weekdayClose = $validated['jam_tutup_weekday'] ?? $validated['jam_tutup'];
+        $weekendOpen = $validated['jam_buka_weekend'] ?? $weekdayOpen;
+        $weekendClose = $validated['jam_tutup_weekend'] ?? $weekdayClose;
+        if ($weekdayClose <= $weekdayOpen || $weekendClose <= $weekendOpen) {
+            return back()->withInput()->withErrors(['jam_tutup_weekday' => 'Jam tutup harus lebih akhir daripada jam buka untuk weekday dan weekend.']);
+        }
+        $jamBuka = $weekdayOpen . ':00';
+        $jamTutup = $weekdayClose . ':00';
         $jamMulaiLampu = strlen($validated['jam_mulai_lampu']) === 5 ? $validated['jam_mulai_lampu'] . ':00' : $validated['jam_mulai_lampu'];
 
         $cabangOlahraga = $request->input('cabang_olahraga', []);
@@ -482,6 +508,10 @@ class AdminController extends Controller
                     'luas_court' => $courtData['luas_court'] ?? null,
                     'jam_buka' => $jamBuka,
                     'jam_tutup' => $jamTutup,
+                    'jam_buka_weekday' => $jamBuka,
+                    'jam_tutup_weekday' => $jamTutup,
+                    'jam_buka_weekend' => $weekendOpen . ':00',
+                    'jam_tutup_weekend' => $weekendClose . ':00',
                     'jam_mulai_lampu' => $jamMulaiLampu,
                     'durasi_menit' => $validated['durasi_menit'],
                     'status' => $courtData['status'] ?? $validated['status'],

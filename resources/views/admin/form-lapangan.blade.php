@@ -149,15 +149,25 @@
             </div>
 
             <!-- Jam Operasional & Jam Lampu -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Buka Venue <span class="text-[#EB2F33]">*</span></label>
-                    <input type="time" name="jam_buka" value="{{ old('jam_buka', $venue ? substr($venue->jam_buka, 0, 5) : '08:00') }}" required
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Buka Weekday (Senin–Jumat) <span class="text-[#EB2F33]">*</span></label>
+                    <input type="time" name="jam_buka_weekday" value="{{ old('jam_buka_weekday', $venue ? substr($venue->jam_buka_weekday ?? $venue->jam_buka, 0, 5) : '08:00') }}" required
                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Tutup Venue <span class="text-[#EB2F33]">*</span></label>
-                    <input type="time" name="jam_tutup" value="{{ old('jam_tutup', $venue ? substr($venue->jam_tutup, 0, 5) : '22:00') }}" required
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Tutup Weekday <span class="text-[#EB2F33]">*</span></label>
+                    <input type="time" name="jam_tutup_weekday" value="{{ old('jam_tutup_weekday', $venue ? substr($venue->jam_tutup_weekday ?? $venue->jam_tutup, 0, 5) : '22:00') }}" required
+                           class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Buka Weekend (Sabtu–Minggu) <span class="text-[#EB2F33]">*</span></label>
+                    <input type="time" name="jam_buka_weekend" value="{{ old('jam_buka_weekend', $venue ? substr($venue->jam_buka_weekend ?? $venue->jam_buka, 0, 5) : '08:00') }}" required
+                           class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Tutup Weekend <span class="text-[#EB2F33]">*</span></label>
+                    <input type="time" name="jam_tutup_weekend" value="{{ old('jam_tutup_weekend', $venue ? substr($venue->jam_tutup_weekend ?? $venue->jam_tutup, 0, 5) : '22:00') }}" required
                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#2C99D6] focus:ring-2 focus:ring-sky-100">
                 </div>
                 <div>
@@ -378,7 +388,7 @@
 <!-- ========================================================= -->
 <!-- MODAL PREVIEW FOTO BESAR (SLIDE PREVIOUS / NEXT)           -->
 <!-- ========================================================= -->
-<div id="modal-image-preview" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+<div id="modal-image-preview" onclick="if(event.target === this) closeImageModal()" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
     <div class="relative max-w-4xl w-full bg-slate-900 rounded-3xl overflow-hidden shadow-2xl flex flex-col items-center">
         <!-- Header Modal -->
         <div class="w-full px-6 py-4 flex items-center justify-between border-b border-slate-800 text-white">
@@ -1044,6 +1054,9 @@
     }
 
     function setupDragAndDrop() {
+        ['dragenter', 'dragover', 'drop'].forEach(eventName => {
+            window.addEventListener(eventName, event => event.preventDefault());
+        });
         const gorDropzone = document.getElementById('gor-dropzone');
         if (gorDropzone) {
             ['dragenter', 'dragover'].forEach(eventName => {
@@ -1069,6 +1082,30 @@
                 }
             });
         }
+
+        document.addEventListener('dragover', event => {
+            const dropzone = event.target.closest('[id^="court-dropzone-"]');
+            if (dropzone) {
+                event.preventDefault();
+                dropzone.classList.add('border-[#2C99D6]', 'bg-sky-50/50');
+            }
+        });
+        document.addEventListener('dragleave', event => {
+            const dropzone = event.target.closest('[id^="court-dropzone-"]');
+            if (dropzone && !dropzone.contains(event.relatedTarget)) dropzone.classList.remove('border-[#2C99D6]', 'bg-sky-50/50');
+        });
+        document.addEventListener('drop', event => {
+            const dropzone = event.target.closest('[id^="court-dropzone-"]');
+            if (!dropzone || !event.dataTransfer?.files?.length) return;
+            event.preventDefault();
+            const courtIdx = Number(dropzone.id.replace('court-dropzone-', ''));
+            const input = document.getElementById(`court-file-${courtIdx}`);
+            if (input) {
+                input.files = event.dataTransfer.files;
+                handleCourtFilesSelect(courtIdx, input);
+            }
+            dropzone.classList.remove('border-[#2C99D6]', 'bg-sky-50/50');
+        });
     }
 
     function setupFormSubmitValidation() {
@@ -1167,6 +1204,10 @@
         const modal = document.getElementById('modal-image-preview');
         if (modal) modal.classList.add('hidden');
     }
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeImageModal();
+    });
 
     // -------------------------------------------------------------
     // CUSTOM FASILITAS

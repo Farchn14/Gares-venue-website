@@ -103,14 +103,14 @@
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         @forelse($lapanganList as $lap)
             @php
-                $minTarif = $lap->tarif->min('harga') ?? 50000;
-                $rating = number_format(4.7 + (($lap->id % 3) * 0.1), 1);
+                $venueCourts = $lap->courtsInGor;
+                $minTarif = $venueCourts->flatMap->tarif->min('harga') ?? 50000;
             @endphp
             <a href="{{ route('lapangan.show', $lap->id) }}" class="group bg-white rounded-3xl border border-slate-200/90 overflow-hidden hover:shadow-xl hover:border-[#2C99D6]/40 transition-all duration-300 flex flex-col">
                 <!-- Thumbnail Image -->
                 <div class="relative h-48 bg-slate-100 overflow-hidden">
-                    <img src="{{ $lap->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80' }}"
-                         alt="{{ $lap->nama_court }}"
+                    <img src="{{ $lap->daftar_foto_gor[0] ?? $lap->foto_thumbnail ?? 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80' }}"
+                         alt="{{ $lap->nama_gor }}"
                          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                 </div>
 
@@ -125,9 +125,8 @@
                                 </span>
                             @endforeach
                         </div>
-                        <div class="flex items-center gap-1 text-xs font-bold text-amber-500 shrink-0">
-                            <i class="ri-star-fill text-amber-400"></i>
-                            <span class="text-slate-700">{{ $rating }}</span>
+                        <div class="text-[10px] text-slate-500 shrink-0">
+                            {{ $venueCourts->count() }} court
                         </div>
                     </div>
 
@@ -136,7 +135,8 @@
                         <h3 class="text-base font-bold text-slate-900 group-hover:text-[#2C99D6] transition-colors line-clamp-1">
                             {{ $lap->nama_gor }}
                         </h3>
-                        <p class="text-xs text-slate-500 line-clamp-1 mt-0.5">{{ $lap->nama_court }}</p>
+                        <p class="text-xs text-slate-500 line-clamp-1 mt-0.5">{{ $lap->daftar_cabang_olahraga ? implode(' · ', $lap->daftar_cabang_olahraga) : $lap->nama_court }}</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Buka {{ substr($lap->jam_buka_weekday ?? $lap->jam_buka, 0, 5) }}–{{ substr($lap->jam_tutup_weekday ?? $lap->jam_tutup, 0, 5) }} WIB (weekday)</p>
                     </div>
 
                     <!-- Bottom: Price per Session & Location -->

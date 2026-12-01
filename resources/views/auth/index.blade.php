@@ -396,19 +396,6 @@
 
     </div>
 
-    <!-- Quick Credentials Helper for Development/Demo -->
-    <div class="w-full max-w-4xl mt-6 p-4 rounded-2xl bg-white/80 border border-slate-200 text-xs text-slate-500 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded font-bold uppercase text-[10px] bg-sky-100 text-[#2C99D6]">Akun Demo</span>
-            <span>Password seluruh akun: <code class="font-bold text-slate-700 bg-slate-100 px-1 py-0.5 rounded">password</code></span>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 text-[11px]">
-            <button type="button" onclick="fillDemo('admin@gares.id')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Admin</button>
-            <button type="button" onclick="fillDemo('petugas1.bulungan@gares.id')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Petugas GOR</button>
-            <button type="button" onclick="fillDemo('ahmad.fauzi@gmail.com')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Penyewa</button>
-        </div>
-    </div>
-
     <script>
         function fillDemo(email) {
             setAuthMode('login');

@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -134,6 +135,17 @@ class PenyewaController extends Controller
             $request->ip()
         );
 
+        try {
+            Mail::raw(
+                "Laporan Garés\n\nNama: {$kontak}\nKategori: {$validated['kategori_masalah']}\n\n{$validated['deskripsi_masalah']}",
+                function ($message) {
+                    $message->to('garesvenue@gmail.com')->subject('Laporan masalah Garés');
+                }
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim laporan ke email CS: ' . $e->getMessage());
+        }
+
         return back()->with('success', 'Laporan atau keluhan Anda berhasil terkirim. Tim Garés akan segera menindaklanjutinya!');
     }
 
@@ -175,6 +187,13 @@ class PenyewaController extends Controller
             });
         }
 
+        $venueRepresentativeIds = (clone $query)
+            ->reorder()
+            ->selectRaw('MIN(lapangan.id)')
+            ->groupBy('lapangan.gor_kode');
+        $query->whereIn('lapangan.id', $venueRepresentativeIds)
+            ->with(['courtsInGor.jenisLapangan', 'courtsInGor.tarif']);
+
         // Urutkan (Sorting)
         $sort = $request->input('sort', 'populer');
         if ($sort === 'harga_asc') {
@@ -203,27 +222,37 @@ class PenyewaController extends Controller
      */
     public function detail(Request $request, Lapangan $lapangan)
     {
+        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $selectedDate = $request->query('tanggal', Carbon::today($timezone)->toDateString());
+        try {
+            $carbonDate = Carbon::parse($selectedDate, $timezone)->startOfDay();
+        } catch (\Throwable) {
+            $carbonDate = Carbon::today($timezone);
+            $selectedDate = $carbonDate->toDateString();
+        }
+
         $lapangan->load(['jenisLapangan', 'tarif']);
 
         // Ambil court lain yang berada dalam satu GOR yang sama (Multi-Court per GOR)
         $gorCourts = Lapangan::with(['jenisLapangan', 'tarif'])
             ->where('gor_kode', $lapangan->gor_kode)
             ->get();
-
-        // Tanggal yang dipilih (default hari ini)
-        $selectedDate = $request->query('tanggal', Carbon::today()->toDateString());
-        $carbonDate = Carbon::parse($selectedDate);
+        $bookedByCourt = Booking::whereIn('lapangan_id', $gorCourts->pluck('id'))
+            ->where('tanggal', $carbonDate->toDateString())
+            ->whereIn('status_booking', [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI, Booking::STATUS_MENUNGGU])
+            ->get(['lapangan_id', 'jam_mulai', 'jam_selesai'])->groupBy('lapangan_id');
 
         // Ambil ulasan dari booking yang selesai pada court/GOR ini
         $gorCourtIds = $gorCourts->pluck('id');
-        $ulasanQuery = Booking::whereIn('lapangan_id', $gorCourtIds)->whereNotNull('rating');
+        $ulasanQuery = Booking::whereIn('lapangan_id', $gorCourtIds)
+            ->whereNotNull('rating')->whereNotNull('ulasan')->where('ulasan', '<>', '');
         $totalUlasan = (clone $ulasanQuery)->count();
-        $avgRating = $totalUlasan > 0 ? round((float) (clone $ulasanQuery)->avg('rating'), 1) : 4.9;
+        $avgRating = $totalUlasan > 0 ? round((float) (clone $ulasanQuery)->avg('rating'), 1) : 0.0;
         $ulasanList = (clone $ulasanQuery)->with('lapangan')->latest('scanned_at')->take(8)->get();
 
         // Generate deretan 8 hari untuk selector tanggal
         $dateDays = [];
-        $startDate = Carbon::today();
+        $startDate = Carbon::today($timezone);
         for ($i = 0; $i < 8; $i++) {
             $dateDays[] = $startDate->copy()->addDays($i);
         }
@@ -231,13 +260,14 @@ class PenyewaController extends Controller
         // Hitung slot ketersediaan untuk masing-masing court di GOR ini pada tanggal tersebut
         $courtSlotsData = [];
         foreach ($gorCourts as $court) {
-            $courtSlotsData[$court->id] = $this->generateSlotsForCourt($court, $carbonDate);
+            $courtSlotsData[$court->id] = $this->generateSlotsForCourt($court, $carbonDate, $bookedByCourt->get($court->id, collect()));
         }
 
         return view('penyewa.detail-lapangan', compact(
             'lapangan',
             'gorCourts',
             'selectedDate',
+            'carbonDate',
             'dateDays',
             'courtSlotsData',
             'ulasanList',
@@ -251,21 +281,26 @@ class PenyewaController extends Controller
      */
     public function getSlotsJson(Request $request, Lapangan $lapangan)
     {
-        $selectedDate = $request->query('tanggal', Carbon::today()->toDateString());
+        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $selectedDate = $request->query('tanggal', Carbon::today($timezone)->toDateString());
         try {
-            $carbonDate = Carbon::parse($selectedDate);
-        } catch (\Exception $e) {
-            $carbonDate = Carbon::today();
+            $carbonDate = Carbon::parse($selectedDate, $timezone)->startOfDay();
+        } catch (\Throwable) {
+            $carbonDate = Carbon::today($timezone);
             $selectedDate = $carbonDate->toDateString();
         }
 
         $gorCourts = Lapangan::with(['jenisLapangan', 'tarif'])
             ->where('gor_kode', $lapangan->gor_kode)
             ->get();
+        $bookedByCourt = Booking::whereIn('lapangan_id', $gorCourts->pluck('id'))
+            ->where('tanggal', $carbonDate->toDateString())
+            ->whereIn('status_booking', [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI, Booking::STATUS_MENUNGGU])
+            ->get(['lapangan_id', 'jam_mulai', 'jam_selesai'])->groupBy('lapangan_id');
 
         $courtsData = [];
         foreach ($gorCourts as $court) {
-            $slotsData = $this->generateSlotsForCourt($court, $carbonDate);
+            $slotsData = $this->generateSlotsForCourt($court, $carbonDate, $bookedByCourt->get($court->id, collect()));
             $courtsData[] = [
                 'id' => $court->id,
                 'nama_court' => $court->nama_court,
@@ -314,11 +349,12 @@ class PenyewaController extends Controller
         $gorCourts = Lapangan::where('gor_kode', $lapangan->gor_kode)->get();
         $gorCourtIds = $gorCourts->pluck('id');
 
-        $baseQuery = Booking::whereIn('lapangan_id', $gorCourtIds)->whereNotNull('rating');
+        $baseQuery = Booking::whereIn('lapangan_id', $gorCourtIds)
+            ->whereNotNull('rating')->whereNotNull('ulasan')->where('ulasan', '<>', '');
 
         // Statistik Rating Keseluruhan
         $totalUlasan = (clone $baseQuery)->count();
-        $avgRating = $totalUlasan > 0 ? round((float) (clone $baseQuery)->avg('rating'), 1) : 4.9;
+        $avgRating = $totalUlasan > 0 ? round((float) (clone $baseQuery)->avg('rating'), 1) : 0.0;
 
         // Distribusi Bintang 1-5
         $starCounts = [];
@@ -1109,10 +1145,13 @@ class PenyewaController extends Controller
     /**
      * Generate slot jam 1 jam-an untuk satu court pada tanggal tertentu.
      */
-    protected function generateSlotsForCourt(Lapangan $court, Carbon $carbonDate): array
+    protected function generateSlotsForCourt(Lapangan $court, Carbon $carbonDate, ?\Illuminate\Support\Collection $bookedBookings = null): array
     {
-        $bukaHour = (int) explode(':', $court->jam_buka)[0];
-        $tutupHour = (int) explode(':', $court->jam_tutup)[0];
+        $isWeekend = $carbonDate->isWeekend();
+        $jamBuka = $isWeekend ? ($court->jam_buka_weekend ?: $court->jam_buka) : ($court->jam_buka_weekday ?: $court->jam_buka);
+        $jamTutup = $isWeekend ? ($court->jam_tutup_weekend ?: $court->jam_tutup) : ($court->jam_tutup_weekday ?: $court->jam_tutup);
+        $bukaHour = (int) explode(':', $jamBuka)[0];
+        $tutupHour = (int) explode(':', $jamTutup)[0];
         if ($tutupHour <= $bukaHour) {
             $tutupHour = 23;
         }
@@ -1139,7 +1178,9 @@ class PenyewaController extends Controller
                 continue;
             }
 
-            $isBooked = $this->isSlotBooked($court->id, $carbonDate->toDateString(), $startStr, $endStr);
+            $isBooked = $bookedBookings !== null
+                ? $bookedBookings->contains(fn (Booking $booking) => substr($booking->jam_mulai, 0, 5) === $startStr || (substr($booking->jam_mulai, 0, 5) < $endStr && substr($booking->jam_selesai, 0, 5) > $startStr))
+                : $this->isSlotBooked($court->id, $carbonDate->toDateString(), $startStr, $endStr);
             $isMalam = ($hour >= $lampuHour);
             $harga = $court->hitungTarif($carbonDate, $startStr) ?? 80000;
 

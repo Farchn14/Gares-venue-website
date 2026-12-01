@@ -250,6 +250,21 @@ class PenyewaAndPaymentTest extends TestCase
     }
 
     /**
+     * Tanggal detail venue dinormalisasi sebelum data slot dan booking dimuat.
+     */
+    public function test_detail_lapangan_uses_selected_date_and_falls_back_for_invalid_date(): void
+    {
+        $selectedDate = Carbon::now('Asia/Jakarta')->addDays(3)->toDateString();
+
+        $this->get(route('lapangan.show', ['lapangan' => $this->lapangan, 'tanggal' => $selectedDate]))
+            ->assertOk()
+            ->assertSee('value="' . $selectedDate . '"', false);
+
+        $this->get(route('lapangan.show', ['lapangan' => $this->lapangan, 'tanggal' => 'bukan-tanggal']))
+            ->assertOk();
+    }
+
+    /**
      * 6. Tambah ke keranjang membuat booking berstatus draft keranjang.
      */
     public function test_tambah_ke_keranjang_creates_draft_booking(): void

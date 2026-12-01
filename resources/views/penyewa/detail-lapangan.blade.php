@@ -186,8 +186,8 @@
                     <span>Waktu Operasional</span>
                 </div>
                 <div class="text-xs text-slate-600 space-y-1">
-                    <p><span class="font-semibold text-slate-700">Senin – Jumat:</span> {{ substr($lapangan->jam_buka, 0, 5) }} – {{ substr($lapangan->jam_tutup, 0, 5) }} WIB</p>
-                    <p><span class="font-semibold text-slate-700">Sabtu – Minggu:</span> {{ substr($lapangan->jam_buka, 0, 5) }} – {{ substr($lapangan->jam_tutup, 0, 5) }} WIB</p>
+                    <p><span class="font-semibold text-slate-700">Senin – Jumat:</span> {{ substr($lapangan->jam_buka_weekday ?? $lapangan->jam_buka, 0, 5) }} – {{ substr($lapangan->jam_tutup_weekday ?? $lapangan->jam_tutup, 0, 5) }} WIB</p>
+                    <p><span class="font-semibold text-slate-700">Sabtu – Minggu:</span> {{ substr($lapangan->jam_buka_weekend ?? $lapangan->jam_buka, 0, 5) }} – {{ substr($lapangan->jam_tutup_weekend ?? $lapangan->jam_tutup, 0, 5) }} WIB</p>
                     <p class="text-[#2C99D6] font-semibold pt-1">
                         Mulai Lampu Malam: {{ substr($lapangan->jam_mulai_lampu, 0, 5) }} WIB
                     </p>
@@ -498,7 +498,7 @@
                         @endfor
                     </div>
                     <span class="text-xs font-extrabold text-slate-800">{{ number_format($avgRating, 1) }}</span>
-                    <span class="text-xs text-slate-400 font-normal">({{ $totalUlasan > 0 ? $totalUlasan : 24 }} ulasan terverifikasi)</span>
+                    <span class="text-xs text-slate-400 font-normal">({{ $totalUlasan }} ulasan terverifikasi)</span>
                 </div>
             </div>
 
@@ -548,40 +548,7 @@
                     </p>
                 </div>
             @empty
-                <div class="ulasan-card w-72 sm:w-80 shrink-0 bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-3">
-                    <div>
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-slate-900">Hari Subekti</span>
-                            <span class="px-2 py-0.5 rounded-full bg-sky-50 text-[#2C99D6] font-semibold text-[10px]">{{ $lapangan->nama_court }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 mt-1.5">
-                            <div class="flex items-center gap-0.5 text-xs text-amber-400">
-                                <i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i>
-                            </div>
-                            <span class="text-xs font-bold text-slate-700">5.0</span>
-                        </div>
-                    </div>
-                    <p class="text-xs text-slate-600 leading-relaxed font-normal italic">
-                        "Lapangan bersih, pencahayaan malam terang, dan petugas venue sangat ramah membantu."
-                    </p>
-                </div>
-                <div class="ulasan-card w-72 sm:w-80 shrink-0 bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-3">
-                    <div>
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-slate-900">Nadia Putri</span>
-                            <span class="px-2 py-0.5 rounded-full bg-sky-50 text-[#2C99D6] font-semibold text-[10px]">{{ $lapangan->nama_court }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 mt-1.5">
-                            <div class="flex items-center gap-0.5 text-xs text-amber-400">
-                                <i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-fill"></i><i class="ri-star-half-fill"></i>
-                            </div>
-                            <span class="text-xs font-bold text-slate-700">4.8</span>
-                        </div>
-                    </div>
-                    <p class="text-xs text-slate-600 leading-relaxed font-normal italic">
-                        "Check-in pakai E-Ticket cepat sekali, fasilitas ruang bilas nyaman."
-                    </p>
-                </div>
+                <div class="w-full rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Belum ada ulasan untuk GOR ini.</div>
             @endforelse
         </div>
     </section>

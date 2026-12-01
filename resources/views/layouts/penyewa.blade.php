@@ -238,7 +238,7 @@
                 <!-- Layanan Pelanggan (CS) -->
                 <div class="text-xs sm:text-sm space-y-2">
                     <h4 class="font-bold text-slate-800">Layanan Pelanggan (CS)</h4>
-                    <p class="text-slate-500">Email CS: <a href="mailto:cs@gares.id" class="text-slate-800 font-semibold hover:text-[#2C99D6]">cs@gares.id</a></p>
+                    <p class="text-slate-500">Email CS: <a href="mailto:garesvenue@gmail.com" class="text-slate-800 font-semibold hover:text-[#2C99D6]">garesvenue@gmail.com</a></p>
                     <p class="text-slate-500">Telepon / WA CS Darurat: <a href="https://wa.me/6281122334455" target="_blank" class="text-slate-800 font-semibold hover:text-[#2C99D6]">0811-2233-4455</a></p>
                 </div>
 

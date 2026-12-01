@@ -43,6 +43,10 @@ class Lapangan extends Model
         'luas_court',
         'jam_buka',
         'jam_tutup',
+        'jam_buka_weekday',
+        'jam_tutup_weekday',
+        'jam_buka_weekend',
+        'jam_tutup_weekend',
         'jam_mulai_lampu',
         'durasi_menit',
         'status',
@@ -107,6 +111,16 @@ class Lapangan extends Model
                 $list[] = $jl->nama;
             }
         }
+        if ($this->relationLoaded('courtsInGor')) {
+            foreach ($this->courtsInGor as $court) {
+                if ($court->relationLoaded('jenisLapangan') && $court->jenisLapangan) {
+                    $list[] = $court->jenisLapangan->nama;
+                }
+                if (is_array($court->cabang_olahraga)) {
+                    $list = array_merge($list, $court->cabang_olahraga);
+                }
+            }
+        }
         return array_values(array_unique(array_filter($list)));
     }
 
@@ -143,11 +157,20 @@ class Lapangan extends Model
             ->where('role', User::ROLE_PETUGAS);
     }
 
+    public function courtsInGor(): HasMany
+    {
+        return $this->hasMany(self::class, 'gor_kode', 'gor_kode');
+    }
+
     /**
      * Mengambil tarif berdasarkan jenis hari dan jenis waktu.
      */
     public function getTarif(string $jenisHari, string $jenisWaktu): ?Tarif
     {
+        if ($this->relationLoaded('tarif')) {
+            return $this->tarif->first(fn (Tarif $tarif) => $tarif->jenis_hari === $jenisHari && $tarif->jenis_waktu === $jenisWaktu);
+        }
+
         return $this->tarif()
             ->where('jenis_hari', $jenisHari)
             ->where('jenis_waktu', $jenisWaktu)
