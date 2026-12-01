@@ -176,9 +176,53 @@ class AuthAndRoleTest extends TestCase
 
         Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
-        $response = $this->get(route('oauth.callback', 'google'));
+        $response = $this->get(route('oauth.callback', ['provider' => 'google', 'code' => 'kode-uji']));
         $response->assertRedirect(route('login'));
         $response->assertSessionHas('error');
+        $this->assertGuest();
+    }
+
+    /**
+     * Callback Google yang dibatalkan tidak meneruskan error teknis dari provider.
+     */
+    public function test_google_oauth_cancellation_redirects_to_login_with_info_message(): void
+    {
+        $response = $this->get(route('oauth.callback', [
+            'provider' => 'google',
+            'error' => 'access_denied',
+        ]));
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('info', 'Login dibatalkan.');
+        $this->assertGuest();
+    }
+
+    /**
+     * Callback Facebook tanpa authorization code tidak memanggil provider OAuth.
+     */
+    public function test_facebook_oauth_callback_without_code_redirects_to_login_with_info_message(): void
+    {
+        $response = $this->get(route('oauth.callback', ['provider' => 'facebook']));
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('info', 'Login dibatalkan.');
+        $this->assertGuest();
+    }
+
+    /**
+     * Kegagalan autentikasi OAuth tidak menampilkan detail exception kepada pengguna.
+     */
+    public function test_oauth_authentication_failure_redirects_with_friendly_error_message(): void
+    {
+        $provider = Mockery::mock('Laravel\Socialite\Two\GoogleProvider');
+        $provider->shouldReceive('user')->once()->andThrow(new \Exception('Missing authorization code'));
+
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+
+        $response = $this->get(route('oauth.callback', ['provider' => 'google', 'code' => 'kode-uji']));
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('error', 'Login via Google tidak dapat diproses. Silakan coba lagi.');
         $this->assertGuest();
     }
 
@@ -200,7 +244,7 @@ class AuthAndRoleTest extends TestCase
 
         Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
-        $response = $this->get(route('oauth.callback', 'google'));
+        $response = $this->get(route('oauth.callback', ['provider' => 'google', 'code' => 'kode-uji']));
         $response->assertRedirect(route('beranda'));
 
         $this->assertDatabaseHas('users', [

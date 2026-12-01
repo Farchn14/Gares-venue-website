@@ -453,83 +453,93 @@ class AuthController extends Controller
             abort(404, 'Provider tidak didukung.');
         }
 
+        if ($request->has('error') || ! $request->has('code')) {
+            return redirect()->route('login')->with('info', 'Login dibatalkan.');
+        }
+
         try {
             $socialUser = Socialite::driver($provider)->user();
-        } catch (\Throwable $e) {
-            return redirect()->route('login')->with('error', "Gagal masuk via " . ucfirst($provider) . ": " . $e->getMessage());
-        }
 
-        $email = $socialUser->getEmail();
+            $email = $socialUser->getEmail();
 
-        // Tangani kasus Facebook atau provider yang tidak mengembalikan email secara aman
-        if (empty($email)) {
-            $providerId = $socialUser->getId();
-            $email = "{$provider}_{$providerId}@oauth.gares.id";
-        }
-
-        $user = User::where('email', $email)->first();
-
-        if ($user) {
-            // Tolak jika email terdaftar sebagai admin atau petugas
-            if ($user->role !== User::ROLE_PENYEWA) {
-                return redirect()->route('login')->with('error', "Email ini terdaftar sebagai role '{$user->role}'. Autentikasi sosial hanya diperbolehkan untuk akun Penyewa.");
+            // Tangani kasus Facebook atau provider yang tidak mengembalikan email secara aman
+            if (empty($email)) {
+                $providerId = $socialUser->getId();
+                $email = "{$provider}_{$providerId}@oauth.gares.id";
             }
 
-            Auth::login($user);
-            $request->session()->regenerate();
+            $user = User::where('email', $email)->first();
+
+            if ($user) {
+                // Tolak jika email terdaftar sebagai admin atau petugas
+                if ($user->role !== User::ROLE_PENYEWA) {
+                    return redirect()->route('login')->with('error', "Email ini terdaftar sebagai role '{$user->role}'. Autentikasi sosial hanya diperbolehkan untuk akun Penyewa.");
+                }
+
+                Auth::login($user);
+                $request->session()->regenerate();
+
+                AuditLog::catat(
+                    $user->id,
+                    User::ROLE_PENYEWA,
+                    'LOGIN_OAUTH',
+                    "Penyewa {$user->nama} berhasil masuk melalui " . ucfirst($provider) . ".",
+                    $request->ip()
+                );
+
+                // Kirim email sambutan login
+                try {
+                    Mail::to($user->email)->send(new SambutanLoginMail($user, $request->ip()));
+                } catch (\Throwable $e) {
+                    Log::warning("Gagal kirim email sambutan OAuth: " . $e->getMessage());
+                }
+
+                return redirect()->route('beranda')->with('success', "Selamat datang kembali, {$user->nama}!");
+            }
+
+            // Akun belum ada, otomatis buatkan akun Penyewa baru
+            $nama = $socialUser->getName() ?? $socialUser->getNickname() ?? 'Pengguna ' . ucfirst($provider);
+            $baseUsername = Str::slug($socialUser->getNickname() ?: explode('@', $email)[0], '_');
+            $username = $baseUsername ?: 'user_' . Str::random(6);
+            $counter = 1;
+
+            while (User::where('username', $username)->exists()) {
+                $username = "{$baseUsername}_{$counter}";
+                $counter++;
+            }
+
+            $newUser = User::create([
+                'nama' => $nama,
+                'username' => $username,
+                'email' => $email,
+                'email_verified_at' => now(),
+                'no_hp' => null,
+                'password' => Hash::make(Str::random(32)),
+                'role' => User::ROLE_PENYEWA,
+                'gor_kode' => null,
+            ]);
 
             AuditLog::catat(
-                $user->id,
+                $newUser->id,
                 User::ROLE_PENYEWA,
-                'LOGIN_OAUTH',
-                "Penyewa {$user->nama} berhasil masuk melalui " . ucfirst($provider) . ".",
+                'REGISTER_OAUTH',
+                "Penyewa baru {$newUser->nama} mendaftar melalui akun " . ucfirst($provider) . ".",
                 $request->ip()
             );
 
-            // Kirim email sambutan login
-            try {
-                Mail::to($user->email)->send(new SambutanLoginMail($user, $request->ip()));
-            } catch (\Throwable $e) {
-                Log::warning("Gagal kirim email sambutan OAuth: " . $e->getMessage());
-            }
+            Auth::login($newUser);
+            $request->session()->regenerate();
 
-            return redirect()->route('beranda')->with('success', "Selamat datang kembali, {$user->nama}!");
+            return redirect()->route('beranda')->with('success', "Akun Garés Anda berhasil dibuat via " . ucfirst($provider) . "! Selamat berolahraga.");
+        } catch (\Exception $e) {
+            Log::warning('Gagal memproses autentikasi OAuth.', [
+                'provider' => $provider,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->route('login')
+                ->with('error', 'Login via ' . ucfirst($provider) . ' tidak dapat diproses. Silakan coba lagi.');
         }
-
-        // Akun belum ada, otomatis buatkan akun Penyewa baru
-        $nama = $socialUser->getName() ?? $socialUser->getNickname() ?? 'Pengguna ' . ucfirst($provider);
-        $baseUsername = Str::slug($socialUser->getNickname() ?: explode('@', $email)[0], '_');
-        $username = $baseUsername ?: 'user_' . Str::random(6);
-        $counter = 1;
-
-        while (User::where('username', $username)->exists()) {
-            $username = "{$baseUsername}_{$counter}";
-            $counter++;
-        }
-
-        $newUser = User::create([
-            'nama' => $nama,
-            'username' => $username,
-            'email' => $email,
-            'email_verified_at' => now(),
-            'no_hp' => null,
-            'password' => Hash::make(Str::random(32)),
-            'role' => User::ROLE_PENYEWA,
-            'gor_kode' => null,
-        ]);
-
-        AuditLog::catat(
-            $newUser->id,
-            User::ROLE_PENYEWA,
-            'REGISTER_OAUTH',
-            "Penyewa baru {$newUser->nama} mendaftar melalui akun " . ucfirst($provider) . ".",
-            $request->ip()
-        );
-
-        Auth::login($newUser);
-        $request->session()->regenerate();
-
-        return redirect()->route('beranda')->with('success', "Akun Garés Anda berhasil dibuat via " . ucfirst($provider) . "! Selamat berolahraga.");
     }
 
     /**
