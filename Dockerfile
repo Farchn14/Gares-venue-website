@@ -1,4 +1,4 @@
-FROM php:8.3-apache
+FROM php:8.4-apache
 
 # Install dependensi sistem & ekstensi PHP untuk Laravel, TiDB/MySQL, DomPDF, dan Zip
 RUN apt-get update && apt-get install -y \
