@@ -36,7 +36,7 @@ COPY . .
 
 # Install dependensi PHP (tanpa dev) dan build aset frontend
 RUN composer install --no-dev --optimize-autoloader --no-interaction
-RUN npm ci && npm run build
+RUN npm ci --force && npm run build
 
 # Pastikan folder storage & bootstrap/cache bisa ditulis oleh Apache (www-data)
 RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache \
