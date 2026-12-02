@@ -640,7 +640,8 @@ class PenyewaController extends Controller
             ->where('user_id', $userId)
             ->whereIn('status_booking', [Booking::STATUS_SELESAI, Booking::STATUS_DIBATALKAN, Booking::STATUS_HANGUS])
             ->latest('tanggal')
-            ->get() : collect();
+            ->simplePaginate(10, ['*'], 'riwayat_page')
+            ->withQueryString() : collect();
 
         $hideFooter = true; // Sesuai aturan keras AGENTS.md: halaman pesanan tidak menampilkan footer
 

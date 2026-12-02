@@ -17,10 +17,10 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
 </head>
-<body class="min-h-full bg-[#F8FAFC] text-slate-800 font-sans flex antialiased">
+<body class="app-shell min-h-full bg-[#F8FAFC] text-slate-800 font-sans flex antialiased">
 
     <!-- Sidebar Kiri Admin -->
-    <aside class="w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 fixed inset-y-0 left-0 z-30 shadow-sm">
+    <aside id="admin-sidebar" class="dashboard-sidebar w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 fixed inset-y-0 left-0 z-30 shadow-sm">
         <!-- Brand Header -->
         <div class="h-20 flex items-center px-6 border-b border-slate-100 gap-3">
             <img src="{{ asset('images/brand/Logo Garés.png') }}" alt="Garés Logo" class="h-9 w-auto object-contain">
@@ -73,12 +73,17 @@
     </aside>
 
     <!-- Main Content Container -->
-    <div class="flex-1 flex flex-col pl-64 min-w-0">
+    <div class="dashboard-main flex-1 flex flex-col pl-64 min-w-0">
         <!-- Topbar -->
-        <header class="h-20 glass-header sticky top-0 z-20 px-8 flex items-center justify-between">
-            <div>
+        <header class="dashboard-header h-20 glass-header sticky top-0 z-20 px-8 flex items-center justify-between">
+            <div class="min-w-0 flex items-center gap-3">
+                <button type="button" class="mobile-sidebar-toggle" onclick="window.toggleDashboardSidebar('admin-sidebar')" aria-label="Buka navigasi admin" aria-controls="admin-sidebar">
+                    <i class="ri-menu-line text-xl"></i>
+                </button>
+                <div class="min-w-0">
                 <h1 class="text-lg font-bold text-slate-800">@yield('page_title', 'Garés Admin Console')</h1>
                 <p class="text-xs text-slate-500">@yield('page_subtitle', 'Pusat pengelolaan master data GOR, pengguna, keuangan, dan audit.')</p>
+                </div>
             </div>
 
             <div class="flex items-center gap-4">
@@ -94,7 +99,7 @@
         </header>
 
         <!-- Flash Alerts -->
-        <div class="px-8 mt-4">
+        <div class="dashboard-alerts px-8 mt-4">
             @if(session('success'))
                 <div class="mb-4 flex items-center gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm shadow-sm">
                     <i class="ri-checkbox-circle-fill text-emerald-500 text-xl"></i>
@@ -130,7 +135,7 @@
         </div>
 
         <!-- Page Body -->
-        <main class="flex-1 p-8">
+        <main class="dashboard-content flex-1 p-8">
             @yield('content')
         </main>
     </div>

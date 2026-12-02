@@ -35,16 +35,16 @@
     <!-- ========================================================= -->
     <!-- KOMPONEN PILIH TANGGAL BERSAMA (image_a120f8.png)         -->
     <!-- ========================================================= -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2.5 sm:gap-4 overflow-x-auto">
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-2xs flex items-center gap-2 min-w-0 overflow-hidden">
         <!-- Tombol "Hari ini" -->
         <button type="button" onclick="clickHariIni()"
-                class="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer shadow-2xs">
+                class="hidden px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0 items-center gap-1.5 cursor-pointer shadow-2xs">
             <i class="ri-calendar-check-line text-sm text-[#2C99D6]"></i>
             <span>Hari ini</span>
         </button>
 
         <!-- Container Deretan Tanggal & Head Arrows -->
-        <div class="flex items-center gap-2 overflow-x-auto flex-1 justify-center py-1">
+        <div class="flex min-w-0 items-center gap-1.5 sm:gap-2 flex-1 py-1">
             <!-- Head Arrow Kiri -->
             <button id="date-nav-prev" type="button" onclick="shiftDateWindow('prev')"
                     class="hidden w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs"
@@ -53,7 +53,7 @@
             </button>
 
             <!-- Window Strip Tanggal -->
-            <div id="week-strip-container" class="flex items-center gap-2 sm:gap-2.5 overflow-x-auto py-0.5">
+            <div id="week-strip-container" class="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5 overflow-x-auto py-0.5 snap-x snap-mandatory">
                 <!-- Di-render dinamis via JavaScript (renderDateStripWindow) -->
             </div>
 
@@ -66,10 +66,10 @@
         </div>
 
         <!-- Custom Calendar Picker Trigger di Ujung Kanan -->
-        <div class="pl-2 border-l border-slate-100 shrink-0">
+        <div class="pl-2 border-l border-slate-200 shrink-0">
             <input type="date" id="calendar-picker" value="{{ $selectedDate }}" onchange="onCalendarPickerChange(this.value)" class="sr-only">
-            <button type="button" onclick="document.getElementById('calendar-picker').showPicker()"
-                    class="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+            <button type="button" onclick="openPetugasCalendarPicker()"
+                    class="w-10 h-10 text-slate-600 hover:text-[#2C99D6] flex items-center justify-center transition-colors cursor-pointer"
                     title="Pilih Tanggal Kalender Bebas">
                 <i class="ri-calendar-2-line text-lg text-[#2C99D6]"></i>
             </button>
@@ -95,6 +95,7 @@
                         <img id="court-img-{{ $court['id'] }}"
                              src="{{ $cPhotos[0] }}"
                              alt="{{ $court['nama_court'] }}"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover transition-transform duration-300">
 
                         @if(count($cPhotos) > 1)
@@ -429,7 +430,7 @@
             thumbsHtml += `
                 <button type="button" onclick="selectPetugasLightboxIndex(${idx})"
                         class="w-14 h-10 sm:w-16 sm:h-12 rounded-lg overflow-hidden shrink-0 transition-all cursor-pointer ${isActive ? 'border-2 border-[#2C99D6] ring-2 ring-sky-400 scale-105' : 'opacity-50 hover:opacity-100 border border-white/20'}">
-                    <img src="${src}" class="w-full h-full object-cover">
+                    <img src="${src}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                 </button>
             `;
         });
@@ -529,7 +530,8 @@
         let html = '';
         const tempDate = new Date(windowStartDate);
 
-        for (let i = 0; i < 7; i++) {
+        const visibleDateCount = window.matchMedia('(max-width: 639px)').matches ? 3 : 7;
+        for (let i = 0; i < visibleDateCount; i++) {
             const dateStr = formatYMD(tempDate);
             const isSunday = tempDate.getDay() === 0;
             const dayName = DAY_NAMES_ID[tempDate.getDay()];
@@ -550,7 +552,7 @@
 
             html += `
                 <button type="button" data-date="${dateStr}" onclick="selectPetugasDate('${dateStr}', this)"
-                        class="week-day-btn px-4 sm:px-5 py-2 rounded-2xl text-center transition-all shrink-0 cursor-pointer ${activeClass}">
+                        class="week-day-btn min-w-[4.25rem] sm:min-w-0 px-2 sm:px-5 py-2 rounded-2xl text-center transition-all shrink-0 snap-start cursor-pointer ${activeClass}">
                     <span class="block text-[11px] uppercase tracking-wider ${dayNameColor}">${dayName}</span>
                     <span class="block text-xs sm:text-sm font-bold mt-0.5 ${dayNumColor}">${dayNum}</span>
                 </button>
@@ -570,6 +572,17 @@
 
         renderDateStripWindow();
         selectPetugasDate(todayStr);
+    }
+
+    function openPetugasCalendarPicker() {
+        const picker = document.getElementById('calendar-picker');
+        if (!picker) return;
+        if (typeof picker.showPicker === 'function') {
+            picker.showPicker();
+        } else {
+            picker.focus();
+            picker.click();
+        }
     }
 
     function shiftDateWindow(direction) {
@@ -744,7 +757,7 @@
                 <div id="court-card-${court.id}" class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-5">
                     <div class="flex flex-col md:flex-row items-start gap-6">
                         <div class="w-full md:w-80 h-44 sm:h-48 rounded-2xl overflow-hidden relative group shrink-0 bg-slate-100 border border-slate-200/80">
-                            <img id="court-img-${court.id}" src="${cPhotos[0]}" alt="${court.nama_court}" class="w-full h-full object-cover transition-transform duration-300">
+                            <img id="court-img-${court.id}" src="${cPhotos[0]}" alt="${court.nama_court}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-300">
                             ${hasMultiplePhotos ? `
                                 <button type="button" onclick="slideCourtPhotoPetugas(${court.id}, 'prev')" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center transition-all opacity-80 group-hover:opacity-100 cursor-pointer shadow-md">
                                     <i class="ri-arrow-left-s-line font-bold text-base"></i>

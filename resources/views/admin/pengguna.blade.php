@@ -168,7 +168,7 @@
             </span>
         </div>
 
-        <div class="overflow-x-auto">
+        <div class="responsive-table overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                     <tr class="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] sm:text-[11px] tracking-wider border-b border-slate-200/60">

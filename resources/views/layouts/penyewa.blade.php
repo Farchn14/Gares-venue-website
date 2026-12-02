@@ -22,19 +22,19 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
 </head>
-<body class="min-h-full flex flex-col bg-[#F8FAFC] text-slate-800 font-sans antialiased selection:bg-[#2C99D6] selection:text-white relative">
+<body class="app-shell min-h-full flex flex-col bg-[#F8FAFC] text-slate-800 font-sans antialiased selection:bg-[#2C99D6] selection:text-white relative">
 
     <!-- Header / Navbar Atas Ringkas Garés -->
     <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
             <!-- Brand Logo Garés di Kiri -->
             <a href="{{ route('beranda') }}" class="flex items-center gap-2 group shrink-0" title="Garés Home">
-                <img src="{{ asset('images/brand/Logo Garés.png') }}" alt="Garés Logo" class="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105 duration-200">
+                <img src="{{ asset('images/brand/Logo Garés.png') }}" alt="Garés Logo" class="h-6 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105 duration-200">
             </a>
 
             <!-- Input Search Lapangan di Tengah (HANYA Muncul di Halaman Katalog Lapangan & Mengikuti Style Search Bar) -->
             @if(request()->routeIs('lapangan.index'))
-                <div class="flex-1 max-w-xl mx-2 sm:mx-6">
+                <div class="flex-1 min-w-0 max-w-xl mx-1 sm:mx-6">
                     <form action="{{ route('lapangan.index') }}" method="GET" class="relative w-full" id="header-search-form">
                         @if(request('kategori')) <input type="hidden" name="kategori" value="{{ request('kategori') }}"> @endif
                         @if(request('kota')) <input type="hidden" name="kota" value="{{ request('kota') }}"> @endif
@@ -177,7 +177,7 @@
         <!-- Floating Pill Navbar (Mode Show) -->
         <nav id="floating-bottom-nav" class="floating-navbar-container pointer-events-auto glass-nav rounded-full px-4 sm:px-6 py-2.5 flex items-center gap-4 sm:gap-7 shadow-2xl transition-all duration-300">
             <!-- Brand Mark / Logo Mini -->
-            <a href="{{ route('beranda') }}" class="flex items-center gap-2 pr-2 border-r border-slate-200/80 group" title="Garés Home">
+            <a href="{{ route('beranda') }}" class="floating-navbar-brand flex items-center gap-2 pr-2 border-r border-slate-200/80 group" title="Garés Home">
                 <img src="{{ asset('images/brand/G_LOGO.png') }}" alt="Garés" class="h-6 sm:h-7 w-auto object-contain transition-transform group-hover:scale-110 duration-200">
             </a>
 

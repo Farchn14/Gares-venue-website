@@ -47,7 +47,7 @@
             <form id="form-keranjang-massal" method="POST" action="{{ route('keranjang.hapus_massal') }}">
                 @csrf
                 <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
-                    <div class="overflow-x-auto">
+                    <div class="responsive-table overflow-x-auto">
                         <table class="w-full text-left border-collapse text-xs sm:text-sm">
                             <thead>
                                 <tr class="bg-slate-50/80 text-slate-500 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200/80">
@@ -75,7 +75,7 @@
                                             <div class="flex items-center gap-3">
                                                 <div class="w-12 h-12 rounded-xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
                                                     <img src="{{ $item->lapangan->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80' }}"
-                                                         alt="{{ $item->lapangan->nama_court }}" class="w-full h-full object-cover">
+                                                         alt="{{ $item->lapangan->nama_court }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                                                 </div>
                                                 <div>
                                                     <h4 class="font-bold text-slate-900 text-sm">{{ $item->lapangan->nama_court ?? 'Court' }}</h4>
@@ -139,7 +139,7 @@
     @if(($activeTab ?? 'keranjang') === 'pesanan')
         <div class="space-y-4">
             <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
-                <div class="overflow-x-auto">
+                <div class="responsive-table overflow-x-auto">
                     <table class="w-full text-left border-collapse text-xs sm:text-sm">
                         <thead>
                             <tr class="bg-slate-50/80 text-slate-500 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200/80">
@@ -171,7 +171,7 @@
                                         <div class="flex items-center gap-3">
                                             <div class="w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
                                                 <img src="{{ $pesanan->lapangan->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80' }}"
-                                                     alt="{{ $pesanan->lapangan->nama_court }}" class="w-full h-full object-cover">
+                                                     alt="{{ $pesanan->lapangan->nama_court }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                                             </div>
                                             <div>
                                                 <h4 class="font-bold text-slate-900 text-sm">
@@ -357,7 +357,7 @@
             <form id="form-riwayat-massal" method="POST" action="{{ route('riwayat.hapus_massal') }}">
                 @csrf
                 <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
-                    <div class="overflow-x-auto">
+                    <div class="responsive-table overflow-x-auto">
                         <table class="w-full text-left border-collapse text-xs sm:text-sm">
                             <thead>
                                 <tr class="bg-slate-50/80 text-slate-500 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200/80">
@@ -384,7 +384,7 @@
                                             <div class="flex items-center gap-3">
                                                 <div class="w-12 h-12 rounded-xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
                                                     <img src="{{ $riwayat->lapangan->foto_court ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80' }}"
-                                                         alt="{{ $riwayat->lapangan->nama_court }}" class="w-full h-full object-cover">
+                                                         alt="{{ $riwayat->lapangan->nama_court }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                                                 </div>
                                                 <div>
                                                     <h4 class="font-bold text-slate-900 text-sm">{{ $riwayat->lapangan->nama_court ?? 'Court' }}</h4>
@@ -454,6 +454,11 @@
                         </table>
                     </div>
                 </div>
+                @if($riwayatItems instanceof \Illuminate\Pagination\Paginator && $riwayatItems->hasPages())
+                    <nav class="mt-4 flex justify-center" aria-label="Halaman riwayat booking">
+                        {{ $riwayatItems->onEachSide(0)->links() }}
+                    </nav>
+                @endif
             </form>
         </div>
     @endif

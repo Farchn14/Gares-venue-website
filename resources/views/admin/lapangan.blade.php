@@ -109,6 +109,7 @@
                     <div class="relative h-48 bg-slate-100 overflow-hidden">
                         <img src="{{ $venue->foto_thumbnail ?: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80' }}"
                              alt="{{ $venue->nama_gor }}"
+                         loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
 
                         <!-- Checkbox Select One di Pojok Kiri Atas -->

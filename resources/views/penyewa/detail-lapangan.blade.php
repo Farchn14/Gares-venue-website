@@ -64,6 +64,7 @@
                  class="bg-slate-100 overflow-hidden rounded-2xl relative cursor-pointer group">
                 <img src="{{ $gorPhotos[1] ?? $gorPhotos[0] }}"
                      alt="{{ $lapangan->nama_gor }}"
+                     loading="lazy" decoding="async"
                      class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
                 <div class="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
             </div>
@@ -73,6 +74,7 @@
                  class="bg-slate-100 overflow-hidden rounded-2xl relative cursor-pointer group">
                 <img src="{{ $gorPhotos[2] ?? $gorPhotos[0] }}"
                      alt="Area Venue"
+                     loading="lazy" decoding="async"
                      class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
 
                 @if($extraGorCount > 0)
@@ -224,16 +226,16 @@
         <!-- ========================================================= -->
         <!-- KOMPONEN PILIH TANGGAL BERSAMA (image_a120f8.png)         -->
         <!-- ========================================================= -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-2xs flex items-center justify-between gap-2.5 sm:gap-4 overflow-x-auto">
+        <div id="booking-schedule-widget" class="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-2xs flex flex-wrap items-center gap-3 md:flex-nowrap md:gap-4 overflow-hidden">
             <!-- Tombol "Hari ini" -->
             <button type="button" onclick="clickHariIni()"
-                    class="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer shadow-2xs">
+                    class="hidden md:inline-flex md:order-1 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0 items-center gap-1.5 cursor-pointer shadow-2xs">
                 <i class="ri-calendar-check-line text-sm text-[#2C99D6]"></i>
                 <span>Hari ini</span>
             </button>
 
             <!-- Container Deretan Tanggal & Head Arrows -->
-            <div class="flex items-center gap-2 overflow-x-auto flex-1 justify-center py-1">
+            <div class="order-1 flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2 py-1 md:order-2">
                 <!-- Head Arrow Kiri (Kondisi Awal Sembunyi) -->
                 <button id="date-nav-prev" type="button" onclick="shiftDateWindow('prev')"
                         class="hidden w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs"
@@ -242,7 +244,7 @@
                 </button>
 
                 <!-- Window Strip Tanggal -->
-                <div id="week-strip-container" class="flex items-center gap-2 sm:gap-2.5 overflow-x-auto py-0.5">
+                <div id="week-strip-container" class="date-strip-scroll flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5 md:gap-1 lg:gap-2.5 overflow-x-auto py-0.5 snap-x snap-mandatory">
                     <!-- Di-render dinamis via JavaScript (renderDateStripWindow) -->
                 </div>
 
@@ -254,20 +256,28 @@
                 </button>
             </div>
 
-            <!-- Custom Calendar Picker Trigger di Ujung Kanan + Filter Waktu -->
-            <div class="flex items-center gap-2 pl-2 border-l border-slate-100 shrink-0">
+            <!-- Kalender terpisah garis vertikal dari deretan tanggal. -->
+            <div class="order-1 flex items-center pl-2 border-l border-slate-200 shrink-0 md:order-4">
                 <input type="date" id="calendar-picker" value="{{ $selectedDate }}" onchange="onCalendarPickerChange(this.value)" class="sr-only">
-                <button type="button" onclick="document.getElementById('calendar-picker').showPicker()"
-                        class="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                <button type="button" onclick="openCalendarPicker()"
+                        class="w-10 h-10 text-slate-600 hover:text-[#2C99D6] flex items-center justify-center transition-colors cursor-pointer"
                         title="Pilih Tanggal Kalender Bebas">
                     <i class="ri-calendar-2-line text-lg text-[#2C99D6]"></i>
                 </button>
+            </div>
 
+            <div class="order-2 basis-full h-px bg-slate-200 md:hidden"></div>
+            <div class="order-3 basis-full grid grid-cols-2 gap-3 md:order-5 md:basis-auto md:flex md:items-center">
                 <!-- Filter Waktu Pop-up Trigger -->
                 <button type="button" onclick="toggleTimeFilterModal()"
-                        class="px-3.5 py-2 rounded-xl border border-slate-200 bg-sky-50 text-[#2C99D6] hover:bg-sky-100 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs">
+                        class="min-w-0 px-3 py-3 rounded-xl border border-slate-200 bg-sky-50 text-[#2C99D6] hover:bg-sky-100 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs md:whitespace-nowrap md:px-4 md:py-3">
                     <i class="ri-time-line text-base"></i>
-                    <span class="hidden sm:inline">Filter Waktu</span>
+                    <span class="truncate">Filter Waktu</span>
+                </button>
+                <button type="button" onclick="toggleSportFilterModal()"
+                        class="min-w-0 px-3 py-3 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs md:hidden">
+                    <i class="ri-basketball-line text-base text-[#2C99D6]"></i>
+                    <span class="truncate">Filter Cabor</span>
                 </button>
             </div>
         </div>
@@ -286,6 +296,28 @@
                     <button type="button" onclick="applyTimeSlotFilter('all')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Semua Sesi (06:00 - 24:00)</button>
                     <button type="button" onclick="applyTimeSlotFilter('siang')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Sesi Siang (06:00 - 17:00)</button>
                     <button type="button" onclick="applyTimeSlotFilter('malam')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Sesi Malam / Berlampu (17:00 - 24:00)</button>
+                    <button type="button" onclick="toggleTimeFilterModal(); toggleSportFilterModal()" class="hidden md:flex w-full items-center gap-2 text-left p-3 rounded-xl border border-slate-200 hover:bg-sky-50 hover:border-sky-200 font-semibold text-slate-700">
+                        <i class="ri-basketball-line text-[#2C99D6]"></i>
+                        Filter Cabor
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pop-up Filter Cabor / Jenis Lapangan -->
+        <div id="sport-filter-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+            <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 space-y-4">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900">Filter Cabor / Jenis Lapangan</h3>
+                    <button type="button" onclick="toggleSportFilterModal()" class="text-slate-400 hover:text-slate-700" aria-label="Tutup filter cabor">
+                        <i class="ri-close-line text-xl"></i>
+                    </button>
+                </div>
+                <div class="space-y-2 text-xs">
+                    <button type="button" onclick="applySportFilter('all')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-sky-50 hover:border-sky-200 font-semibold text-slate-700">Semua Cabor</button>
+                    @foreach($lapangan->daftar_cabang_olahraga as $cabang)
+                        <button type="button" onclick="applySportFilter(@js(strtolower($cabang)))" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-sky-50 hover:border-sky-200 font-semibold text-slate-700">{{ $cabang }}</button>
+                    @endforeach
                 </div>
             </div>
         </div>
@@ -300,7 +332,11 @@
             @csrf
             <input type="hidden" id="booking-tanggal" name="tanggal" value="{{ $selectedDate }}">
 
-            <div id="courts-container" class="space-y-6 transition-opacity duration-200">
+            <div id="slot-loading-skeleton" class="hidden space-y-4" aria-live="polite" aria-label="Memuat jadwal lapangan">
+                <div class="skeleton-loading h-40 rounded-3xl"></div>
+                <div class="skeleton-loading h-40 rounded-3xl"></div>
+            </div>
+            <div id="courts-container" class="space-y-6 transition-opacity duration-200" aria-busy="false">
                 @foreach($gorCourts as $court)
                     @php
                         $courtData = $courtSlotsData[$court->id] ?? ['slots' => [], 'tersedia_count' => 0];
@@ -314,7 +350,7 @@
                         }
                     @endphp
 
-                    <div id="court-card-{{ $court->id }}" class="court-card bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 sm:p-6 space-y-5">
+                    <div id="court-card-{{ $court->id }}" data-cabor="{{ strtolower(implode('|', $court->daftar_cabang_olahraga)) }}" class="court-card bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 sm:p-6 space-y-5">
                         <!-- Bagian Atas: 2 Kolom (Foto Court Kiri + Spek Kanan) -->
                         <div class="flex flex-col md:flex-row items-start gap-6">
                             <!-- Kolom Kiri: Foto Court Card dengan Navigasi Foto + Tombol "Lihat semua foto" -->
@@ -322,6 +358,7 @@
                                 <img id="court-img-{{ $court->id }}"
                                      src="{{ $cPhotos[0] }}"
                                      alt="{{ $court->nama_court }}"
+                                     loading="lazy" decoding="async"
                                      class="w-full h-full object-cover transition-transform duration-300">
 
                                 @if(count($cPhotos) > 1)
@@ -668,7 +705,7 @@
             thumbsHtml += `
                 <button type="button" onclick="selectLightboxIndex(${idx})"
                         class="w-14 h-10 sm:w-16 sm:h-12 rounded-lg overflow-hidden shrink-0 transition-all cursor-pointer ${isActive ? 'border-2 border-[#2C99D6] ring-2 ring-sky-400 scale-105' : 'opacity-50 hover:opacity-100 border border-white/20'}">
-                    <img src="${src}" class="w-full h-full object-cover">
+                    <img src="${src}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                 </button>
             `;
         });
@@ -743,6 +780,21 @@
         }
     }
 
+    function toggleSportFilterModal() {
+        const modal = document.getElementById('sport-filter-modal');
+        if (modal) modal.classList.toggle('hidden');
+    }
+
+    function applySportFilter(category) {
+        const normalizedCategory = (category || 'all').toLowerCase();
+        document.querySelectorAll('.court-card').forEach(card => {
+            const sports = (card.dataset.cabor || '').toLowerCase();
+            card.classList.toggle('hidden', normalizedCategory !== 'all' && !sports.includes(normalizedCategory));
+        });
+        const modal = document.getElementById('sport-filter-modal');
+        if (modal) modal.classList.add('hidden');
+    }
+
     function applyTimeSlotFilter(category) {
         currentTimeFilter = category;
         toggleTimeFilterModal();
@@ -812,7 +864,8 @@
         let html = '';
         const tempDate = new Date(windowStartDate);
 
-        for (let i = 0; i < 7; i++) {
+        const visibleDateCount = window.matchMedia('(max-width: 767px)').matches ? 3 : 7;
+        for (let i = 0; i < visibleDateCount; i++) {
             const dateStr = formatYMD(tempDate);
             const isSunday = tempDate.getDay() === 0;
             const dayName = DAY_NAMES_ID[tempDate.getDay()];
@@ -833,7 +886,7 @@
 
             html += `
                 <button type="button" data-date="${dateStr}" onclick="selectDateAsync('${dateStr}', this)"
-                        class="week-day-btn px-4 sm:px-5 py-2 rounded-2xl text-center transition-all shrink-0 cursor-pointer ${activeClass}">
+                        class="week-day-btn min-w-[4.25rem] sm:min-w-0 px-2 sm:px-5 md:px-2 lg:px-5 py-2 rounded-2xl text-center transition-all shrink-0 snap-start cursor-pointer ${activeClass}">
                     <span class="block text-[11px] uppercase tracking-wider ${dayNameColor}">${dayName}</span>
                     <span class="block text-xs sm:text-sm font-bold mt-0.5 ${dayNumColor}">${dayNum}</span>
                 </button>
@@ -853,6 +906,17 @@
 
         renderDateStripWindow();
         selectDateAsync(todayStr);
+    }
+
+    function openCalendarPicker() {
+        const picker = document.getElementById('calendar-picker');
+        if (!picker) return;
+        if (typeof picker.showPicker === 'function') {
+            picker.showPicker();
+        } else {
+            picker.focus();
+            picker.click();
+        }
     }
 
     function shiftDateWindow(direction) {
@@ -920,9 +984,12 @@
         } catch (e) {}
 
         const container = document.getElementById('courts-container');
+        const skeleton = document.getElementById('slot-loading-skeleton');
         if (container) {
             container.classList.add('opacity-40', 'pointer-events-none');
+            container.setAttribute('aria-busy', 'true');
         }
+        if (skeleton) skeleton.classList.remove('hidden');
 
         cancelAllSelectedSlots();
 
@@ -947,7 +1014,9 @@
         } finally {
             if (container) {
                 container.classList.remove('opacity-40', 'pointer-events-none');
+                container.setAttribute('aria-busy', 'false');
             }
+            if (skeleton) skeleton.classList.add('hidden');
         }
     }
 

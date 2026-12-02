@@ -104,7 +104,7 @@
 
     <!-- Tabel Rincian Breakdown per GOR & Court -->
     <div class="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm">
-        <div class="overflow-x-auto">
+        <div class="responsive-table overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                     <tr class="bg-slate-50/70 border-b border-slate-100 text-slate-400 font-bold uppercase text-[11px] tracking-wider">

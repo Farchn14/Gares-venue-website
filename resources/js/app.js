@@ -1,6 +1,11 @@
 // Garés Frontend Core JS
 
 document.addEventListener('DOMContentLoaded', () => {
+    window.toggleDashboardSidebar = function(sidebarId) {
+        const sidebar = document.getElementById(sidebarId);
+        if (sidebar) sidebar.classList.toggle('mobile-sidebar-open');
+    };
+
     // -------------------------------------------------------------
     // 1. Floating Bottom Navbar: Show / Hide Tenggelam Controller
     // -------------------------------------------------------------

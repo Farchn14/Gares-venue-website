@@ -111,6 +111,7 @@
                 <div class="relative h-48 bg-slate-100 overflow-hidden">
                     <img src="{{ $lap->daftar_foto_gor[0] ?? $lap->foto_thumbnail ?? 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80' }}"
                          alt="{{ $lap->nama_gor }}"
+                         loading="lazy" decoding="async"
                          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                 </div>
 

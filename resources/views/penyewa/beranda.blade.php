@@ -160,16 +160,19 @@
                     <div class="rounded-2xl overflow-hidden shadow-xs h-28 sm:h-36 group">
                         <img src="https://images.unsplash.com/photo-1546519638-68e109498ffc?w=600&auto=format&fit=crop&q=80"
                              alt="Court Tenis Garés"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </div>
                     <div class="rounded-2xl overflow-hidden shadow-xs h-36 sm:h-48 group">
                         <img src="https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=600&auto=format&fit=crop&q=80"
                              alt="Lapangan Mini Soccer Garés"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </div>
                     <div class="rounded-2xl overflow-hidden shadow-xs h-28 sm:h-36 group">
                         <img src="https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=600&auto=format&fit=crop&q=80"
                              alt="Court Outdoor Garés"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </div>
                 </div>
@@ -179,16 +182,19 @@
                     <div class="rounded-2xl overflow-hidden shadow-xs h-36 sm:h-44 group">
                         <img src="https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=600&auto=format&fit=crop&q=80"
                              alt="Court Padel Garés"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </div>
                     <div class="rounded-2xl overflow-hidden shadow-xs h-36 sm:h-44 group">
                         <img src="https://images.unsplash.com/photo-1505666287802-931dc83948e9?w=600&auto=format&fit=crop&q=80"
                              alt="Hall Basket Garés"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </div>
                     <div class="rounded-2xl overflow-hidden shadow-xs h-28 sm:h-36 group">
                         <img src="https://images.unsplash.com/photo-1599586120429-48281b6f0ece?w=600&auto=format&fit=crop&q=80"
                              alt="Court Badminton Garés"
+                             loading="lazy" decoding="async"
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     </div>
                 </div>

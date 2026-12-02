@@ -21,11 +21,11 @@
 </head>
 
 <body
-    class="min-h-full bg-[#F8FAFC] text-slate-800 font-sans antialiased selection:bg-[#2C99D6] selection:text-white flex">
+    class="app-shell min-h-full bg-[#F8FAFC] text-slate-800 font-sans antialiased selection:bg-[#2C99D6] selection:text-white flex">
 
     <!-- Sidebar Kiri Petugas (Sesuai Desain Acuan image_a0bc17.png) -->
-    <aside
-        class="w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 fixed inset-y-0 left-0 z-30 shadow-2xs">
+    <aside id="petugas-sidebar"
+        class="dashboard-sidebar w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 fixed inset-y-0 left-0 z-30 shadow-2xs">
         <!-- Brand Header: Logo Garés + Lencana PETUGAS -->
         <div class="h-20 flex items-center justify-between px-6 border-b border-slate-100">
             <a href="{{ route('petugas.kalender') }}" class="inline-block group">
@@ -108,17 +108,22 @@
     </aside>
 
     <!-- Main Content Container & Top Header (Sesuai image_a0bc72.png) -->
-    <div class="flex-1 flex flex-col pl-64 min-w-0">
+    <div class="dashboard-main flex-1 flex flex-col pl-64 min-w-0">
         <!-- Top Header Bar -->
         <header
-            class="h-20 bg-white border-b border-slate-200/80 sticky top-0 z-20 px-8 flex items-center justify-between shadow-2xs">
-            <div>
+            class="dashboard-header h-20 bg-white border-b border-slate-200/80 sticky top-0 z-20 px-8 flex items-center justify-between shadow-2xs">
+            <div class="min-w-0 flex items-center gap-3">
+                <button type="button" class="mobile-sidebar-toggle" onclick="window.toggleDashboardSidebar('petugas-sidebar')" aria-label="Buka navigasi petugas" aria-controls="petugas-sidebar">
+                    <i class="ri-menu-line text-xl"></i>
+                </button>
+                <div class="min-w-0">
                 <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
                     @yield('page_title', 'Kalender & Jadwal Sesi Venue')
                 </h1>
                 <p class="text-xs text-slate-400 mt-0.5">
                     @yield('page_subtitle', 'Pantau ketersediaan slot sesi, input booking offline, dan kelola court.')
                 </p>
+                </div>
             </div>
 
             <div class="flex items-center gap-4">
@@ -171,7 +176,7 @@
         </header>
 
         <!-- Global Flash Alerts -->
-        <div class="px-8 pt-4 w-full">
+        <div class="dashboard-alerts px-8 pt-4 w-full">
             @if(session('success'))
                 <div
                     class="mb-4 flex items-center gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm shadow-xs animate-fade-in">
@@ -197,7 +202,7 @@
         </div>
 
         <!-- Halaman Konten Petugas -->
-        <main class="flex-1 p-6 sm:p-8">
+        <main class="dashboard-content flex-1 p-6 sm:p-8">
             @yield('content')
         </main>
     </div>

@@ -242,6 +242,9 @@ class PenyewaAndPaymentTest extends TestCase
         $response->assertSee('Lokasi Google Maps');
         $response->assertSee('Pilih Lapangan');
         $response->assertSee('Filter Waktu');
+        $response->assertSee('booking-schedule-widget');
+        $response->assertSee('Filter Cabor');
+        $response->assertSee('grid-cols-2 gap-3', false);
 
         // Pastikan tidak ada badge status terlewat/holiday/ready pada header kalender hari
         $response->assertDontSee('Status: Ready');
