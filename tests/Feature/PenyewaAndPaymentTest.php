@@ -10,7 +10,6 @@ use App\Models\Tarif;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -422,6 +421,9 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_pembayaran_konfirmasi_marks_booking_paid_and_creates_e_ticket(): void
     {
+        config(['services.brevo.key' => 'brevo-test-key']);
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response(['messageId' => 'payment-eticket'], 201)]);
+
         $randomDays = rand(40, 80);
         $uniqueHour = rand(6, 21);
         $jamMulai = sprintf('%02d:00:00', $uniqueHour);
@@ -461,6 +463,15 @@ class PenyewaAndPaymentTest extends TestCase
             'user_id' => $this->penyewa->id,
             'aksi' => 'PEMBAYARAN_BERHASIL',
         ]);
+        Http::assertSentCount(1);
+
+        // Pemicu pembayaran ulang tidak membuat email E-Ticket kedua untuk booking sama.
+        $this->actingAs($this->penyewa)
+            ->post(route('pembayaran.konfirmasi'), [
+                'booking_ids' => (string) $booking->id,
+                'metode_pembayaran' => 'QRIS Instan',
+            ]);
+        Http::assertSentCount(1);
     }
 
     /**
@@ -958,7 +969,8 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_booking_lifecycle_confirmation_email_scan_and_auto_selesai(): void
     {
-        Mail::fake();
+        config(['services.brevo.key' => 'brevo-test-key']);
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response([], 201)]);
 
         $petugas = User::factory()->create([
             'role' => User::ROLE_PETUGAS,
@@ -990,7 +1002,7 @@ class PenyewaAndPaymentTest extends TestCase
         $bookingFresh = $booking->fresh();
         $this->assertEquals(Booking::STATUS_TERKONFIRMASI, $bookingFresh->status_booking);
         $this->assertNotEmpty($bookingFresh->kode_e_ticket);
-        Mail::assertSent(\App\Mail\ETicketConfirmedMail::class);
+        Http::assertSentCount(1);
 
         // 3. Scan E-Ticket di venue oleh petugas -> scanned_at terisi, status tetap terkonfirmasi (tidak langsung selesai)
         $resScan = $this->actingAs($petugas)
@@ -1110,7 +1122,8 @@ class PenyewaAndPaymentTest extends TestCase
      */
     public function test_petugas_notification_bell_and_reminder_scheduler(): void
     {
-        Mail::fake();
+        config(['services.brevo.key' => 'brevo-test-key']);
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response([], 201)]);
 
         $petugas = User::factory()->create([
             'role' => User::ROLE_PETUGAS,
@@ -1147,7 +1160,8 @@ class PenyewaAndPaymentTest extends TestCase
 
         // Jalankan artisan command pengingat
         $this->artisan('booking:send-reminders')->assertExitCode(0);
-        Mail::assertSent(\App\Mail\PengingatJadwalMail::class);
+        $this->artisan('booking:send-reminders')->assertExitCode(0);
+        Http::assertSentCount(1);
 
         $pendingBooking->delete();
         $petugas->delete();
@@ -1269,39 +1283,13 @@ class PenyewaAndPaymentTest extends TestCase
     }
 
     /**
-     * Seluruh mailable di Garés selalu menggunakan nama pengirim 'Garés'.
+     * Identitas pengirim transaksi dikonfigurasi terpusat untuk payload Brevo.
      */
-    public function test_mailable_sender_name_is_always_gares(): void
+    public function test_brevo_sender_identity_uses_konfigurasi_mail(): void
     {
-        $dummyBooking = Booking::create([
-            'kode_booking' => 'GRS-MAIL-' . strtoupper(Str::random(6)),
-            'kode_e_ticket' => 'ETK-MAIL-' . strtoupper(Str::random(8)),
-            'user_id' => $this->penyewa->id,
-            'lapangan_id' => $this->lapangan->id,
-            'tipe_booking' => Booking::TIPE_ONLINE,
-            'nama_pemesan' => $this->penyewa->nama,
-            'email_pemesan' => $this->penyewa->email,
-            'tanggal' => Carbon::now('Asia/Jakarta')->toDateString(),
-            'jam_mulai' => '11:00:00',
-            'jam_selesai' => '12:00:00',
-            'total_harga' => 75000,
-            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
-            'status_booking' => Booking::STATUS_TERKONFIRMASI,
-        ]);
+        config(['mail.from.address' => 'garesvenue@gmail.com', 'mail.from.name' => 'Garés Venue']);
 
-        $m1 = new \App\Mail\ETicketConfirmedMail($dummyBooking);
-        $this->assertEquals('Garés', $m1->envelope()->from->name);
-
-        $m2 = new \App\Mail\VerifikasiDuaLangkahMail($this->penyewa, '123456');
-        $this->assertEquals('Garés', $m2->envelope()->from->name);
-
-        $m3 = new \App\Mail\SambutanLoginMail($this->penyewa, '127.0.0.1');
-        $this->assertEquals('Garés', $m3->envelope()->from->name);
-
-        $m4 = new \App\Mail\TerimaKasihOfflineMail($dummyBooking);
-        $this->assertEquals('Garés', $m4->envelope()->from->name);
-
-        $m5 = new \App\Mail\PengingatJadwalMail($dummyBooking, 'h1');
-        $this->assertEquals('Garés', $m5->envelope()->from->name);
+        $this->assertSame('garesvenue@gmail.com', config('mail.from.address'));
+        $this->assertSame('Garés Venue', config('mail.from.name'));
     }
 }

@@ -13,6 +13,16 @@ class BarcodeService
     }
 
     /**
+     * URL PNG HTTPS untuk barcode Code 128 yang aman ditampilkan klien email.
+     */
+    public static function getCode128ImageUrl(string $code, int $height = 65): string
+    {
+        return 'https://bwipjs-api.metafloor.com/?bcid=code128&text='
+            . rawurlencode($code)
+            . '&includetext&scale=2&height=' . $height;
+    }
+
+    /**
      * Generate Barcode Code 128 sebagai vektor SVG murni (ringan, tajam, tanpa dependensi eksternal).
      */
     public static function getCode128Svg(string $code, int $height = 70, int $barWidth = 2): string

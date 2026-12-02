@@ -2,19 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\SambutanLoginMail;
-use App\Mail\VerifikasiDuaLangkahMail;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Lapangan;
 use App\Models\User;
+use App\Services\BrevoMailService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
@@ -72,19 +71,27 @@ class AuthController extends Controller
                 $request->ip()
             );
 
-            // Kirim email sambutan setiap kali berhasil login
-            if (!empty($user->email)) {
-                try {
-                    Mail::to($user->email)->send(new SambutanLoginMail($user, $request->ip()));
+            // Penyewa lama tidak menerima email login. Login staf diberitahukan ke admin saja.
+            if (in_array($user->role, [User::ROLE_ADMIN, User::ROLE_PETUGAS], true)
+                && Cache::add('staff_login_mail_' . $user->id, true, now()->addHours(12))) {
+                if (app(BrevoMailService::class)->sendView(
+                    config('mail.admin_notification_email'),
+                    "Notifikasi keamanan login staf Garés — {$user->nama}",
+                    'emails.sambutan-login',
+                    [
+                        'user' => $user,
+                        'waktuLogin' => Carbon::now('Asia/Jakarta')->locale('id')->isoFormat('dddd, D MMMM Y - HH:mm') . ' WIB',
+                        'ipAddress' => $request->ip(),
+                        'isWelcome' => false,
+                    ],
+                )) {
                     AuditLog::catat(
                         $user->id,
                         $user->role,
-                        'EMAIL_SAMBUTAN_LOGIN',
-                        "Email sambutan login berhasil dikirim ke {$user->email}",
+                        'EMAIL_KEAMANAN_LOGIN_STAF',
+                        'Notifikasi keamanan login staf berhasil dikirim ke email admin.',
                         $request->ip()
                     );
-                } catch (\Throwable $e) {
-                    Log::warning("Gagal mengirim email sambutan login: " . $e->getMessage());
                 }
             }
 
@@ -218,12 +225,16 @@ class AuthController extends Controller
             $request->ip()
         );
 
-        // Kirim OTP via email dengan deteksi status & log audit
-        $mailTerkirim = false;
+        // Kirim OTP melalui Brevo tanpa menghentikan pendaftaran ketika layanan email gagal.
+        $mailTerkirim = app(BrevoMailService::class)->sendView(
+            $user->email,
+            'Kode verifikasi akun Garés',
+            'emails.verifikasi-otp',
+            compact('user') + ['otp' => $emailOtp],
+        );
         $mailErrorMsg = null;
-        try {
-            Mail::to($user->email)->send(new VerifikasiDuaLangkahMail($user, $emailOtp));
-            $mailTerkirim = true;
+
+        if ($mailTerkirim) {
             AuditLog::catat(
                 $user->id,
                 User::ROLE_PENYEWA,
@@ -231,15 +242,29 @@ class AuthController extends Controller
                 "Kode OTP verifikasi email berhasil dikirim ke {$user->email}",
                 $request->ip()
             );
-        } catch (\Throwable $e) {
-            $mailErrorMsg = $e->getMessage();
-            Log::error("Gagal mengirim email OTP verifikasi: " . $e->getMessage());
+        } else {
+            $mailErrorMsg = 'layanan email sedang tidak tersedia';
+            Log::warning("Gagal mengirim email OTP verifikasi untuk {$user->email}.");
             AuditLog::catat(
                 $user->id,
                 User::ROLE_PENYEWA,
                 'EMAIL_OTP_GAGAL',
-                "Gagal mengirim email OTP ke {$user->email}: " . Str::limit($e->getMessage(), 250),
+                "Gagal mengirim email OTP ke {$user->email}.",
                 $request->ip()
+            );
+        }
+
+        if ($user->wasRecentlyCreated) {
+            app(BrevoMailService::class)->sendView(
+                $user->email,
+                'Selamat datang di Garés',
+                'emails.sambutan-login',
+                [
+                    'user' => $user,
+                    'waktuLogin' => Carbon::now('Asia/Jakarta')->locale('id')->isoFormat('dddd, D MMMM Y - HH:mm') . ' WIB',
+                    'ipAddress' => $request->ip(),
+                    'isWelcome' => true,
+                ],
             );
         }
 
@@ -363,11 +388,15 @@ class AuthController extends Controller
             'otp_expires_at' => Carbon::now()->addMinutes(15),
         ]);
 
-        $mailTerkirim = false;
+        $mailTerkirim = app(BrevoMailService::class)->sendView(
+            $user->email,
+            'Kode verifikasi akun Garés',
+            'emails.verifikasi-otp',
+            compact('user') + ['otp' => $emailOtp],
+        );
         $mailErrorMsg = null;
-        try {
-            Mail::to($user->email)->send(new VerifikasiDuaLangkahMail($user, $emailOtp));
-            $mailTerkirim = true;
+
+        if ($mailTerkirim) {
             AuditLog::catat(
                 $user->id,
                 User::ROLE_PENYEWA,
@@ -375,14 +404,14 @@ class AuthController extends Controller
                 "Kode OTP baru berhasil dikirimkan ulang ke {$user->email}",
                 $request->ip()
             );
-        } catch (\Throwable $e) {
-            $mailErrorMsg = $e->getMessage();
-            Log::error("Gagal kirim ulang OTP email: " . $e->getMessage());
+        } else {
+            $mailErrorMsg = 'layanan email sedang tidak tersedia';
+            Log::warning("Gagal kirim ulang OTP email untuk {$user->email}.");
             AuditLog::catat(
                 $user->id,
                 User::ROLE_PENYEWA,
                 'RESEND_OTP_GAGAL',
-                "Gagal kirim ulang OTP email ke {$user->email}: " . Str::limit($e->getMessage(), 250),
+                "Gagal kirim ulang OTP email ke {$user->email}.",
                 $request->ip()
             );
         }
@@ -487,13 +516,6 @@ class AuthController extends Controller
                     $request->ip()
                 );
 
-                // Kirim email sambutan login
-                try {
-                    Mail::to($user->email)->send(new SambutanLoginMail($user, $request->ip()));
-                } catch (\Throwable $e) {
-                    Log::warning("Gagal kirim email sambutan OAuth: " . $e->getMessage());
-                }
-
                 return redirect()->route('beranda')->with('success', "Selamat datang kembali, {$user->nama}!");
             }
 
@@ -526,6 +548,20 @@ class AuthController extends Controller
                 "Penyewa baru {$newUser->nama} mendaftar melalui akun " . ucfirst($provider) . ".",
                 $request->ip()
             );
+
+            if ($newUser->wasRecentlyCreated) {
+                app(BrevoMailService::class)->sendView(
+                    $newUser->email,
+                    'Selamat datang di Garés',
+                    'emails.sambutan-login',
+                    [
+                        'user' => $newUser,
+                        'waktuLogin' => Carbon::now('Asia/Jakarta')->locale('id')->isoFormat('dddd, D MMMM Y - HH:mm') . ' WIB',
+                        'ipAddress' => $request->ip(),
+                        'isWelcome' => true,
+                    ],
+                );
+            }
 
             Auth::login($newUser);
             $request->session()->regenerate();

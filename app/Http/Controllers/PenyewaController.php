@@ -8,6 +8,8 @@ use App\Models\JenisLapangan;
 use App\Models\Lapangan;
 use App\Models\Tarif;
 use App\Models\User;
+use App\Services\BrevoMailService;
+use App\Services\ETicketMailService;
 use App\Services\PaymentGatewayService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -19,17 +21,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class PenyewaController extends Controller
 {
     protected PaymentGatewayService $paymentService;
+    protected ETicketMailService $eTicketMailService;
 
-    public function __construct(PaymentGatewayService $paymentService)
+    public function __construct(PaymentGatewayService $paymentService, ETicketMailService $eTicketMailService)
     {
         $this->paymentService = $paymentService;
+        $this->eTicketMailService = $eTicketMailService;
     }
 
     /**
@@ -136,14 +139,22 @@ class PenyewaController extends Controller
         );
 
         try {
-            Mail::raw(
-                "Laporan Garés\n\nNama: {$kontak}\nKategori: {$validated['kategori_masalah']}\n\n{$validated['deskripsi_masalah']}",
-                function ($message) {
-                    $message->to('garesvenue@gmail.com')->subject('Laporan masalah Garés');
-                }
+            $pelapor = Auth::user();
+            app(BrevoMailService::class)->sendHtml(
+                config('mail.admin_notification_email'),
+                'Laporan masalah Garés',
+                '<p><strong>Laporan Garés</strong></p><p>Nama: ' . e($kontak) . '</p><p>Kategori: '
+                    . e($validated['kategori_masalah']) . '</p><p>' . nl2br(e($validated['deskripsi_masalah'])) . '</p>',
+                [],
+                filter_var($pelapor?->email, FILTER_VALIDATE_EMAIL)
+                    ? ['email' => $pelapor->email, 'name' => $pelapor->nama]
+                    : null,
             );
         } catch (\Throwable $e) {
-            Log::warning('Gagal mengirim laporan ke email CS: ' . $e->getMessage());
+            Log::warning('Gagal mengirim email laporan masalah ke admin.', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId,
+            ]);
         }
 
         return back()->with('success', 'Laporan atau keluhan Anda berhasil terkirim. Tim Garés akan segera menindaklanjutinya!');
@@ -911,6 +922,10 @@ class PenyewaController extends Controller
         // Konfirmasi lunas & set status menunggu konfirmasi petugas
         DB::transaction(function () use ($bookings, $request) {
             foreach ($bookings as $booking) {
+                if ($booking->status_bayar === Booking::STATUS_BAYAR_LUNAS) {
+                    continue;
+                }
+
                 $gorKode = $booking->lapangan->gor_kode ?? 'GOR';
                 $eTicketCode = 'ETK-' . $gorKode . '-' . date('Ymd') . '-' . strtoupper(Str::random(6));
 
@@ -938,6 +953,11 @@ class PenyewaController extends Controller
                 );
             }
         });
+
+        foreach ($bookings as $booking) {
+            $booking->refresh()->load('lapangan');
+            $this->sendETicketJikaSiap($booking, Auth::id(), User::ROLE_PENYEWA, $request->ip());
+        }
 
         return redirect()->route('pesanan.index', ['tab' => 'pesanan'])
             ->with('success', 'Pembayaran berhasil dikonfirmasi! Pesanan Anda sedang diproses dan menunggu konfirmasi petugas venue.');
@@ -1020,10 +1040,62 @@ class PenyewaController extends Controller
         $result = $this->paymentService->handleWebhook($payload);
 
         if ($result['is_success']) {
-            Log::info("Webhook Midtrans sukses untuk order: {$result['order_id']}");
+            $bookingIds = $result['booking_ids'];
+            $bookings = DB::transaction(function () use ($bookingIds, $payload, $request) {
+                return Booking::with('lapangan')
+                    ->whereIn('id', $bookingIds)
+                    ->get()
+                    ->each(function (Booking $booking) use ($payload, $request) {
+                        if ($booking->status_bayar === Booking::STATUS_BAYAR_LUNAS) {
+                            return;
+                        }
+
+                        $booking->update([
+                            'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
+                            'status_booking' => Booking::STATUS_MENUNGGU,
+                            'metode_pembayaran' => $payload['payment_type'] ?? 'Midtrans',
+                            'kode_e_ticket' => $booking->kode_e_ticket ?: 'ETK-' . strtoupper(Str::random(8)),
+                        ]);
+
+                        AuditLog::catat(
+                            $booking->user_id,
+                            'sistem',
+                            'PEMBAYARAN_MIDTRANS_BERHASIL',
+                            "Webhook Midtrans mengonfirmasi pembayaran booking {$booking->kode_booking}.",
+                            $request->ip(),
+                        );
+                    });
+            });
+
+            foreach ($bookings as $booking) {
+                $booking->refresh()->load('lapangan');
+                $this->sendETicketJikaSiap($booking, $booking->user_id, 'sistem', $request->ip());
+            }
+
+            Log::info('Webhook Midtrans sukses diproses.', [
+                'order_id' => $result['order_id'],
+                'booking_ids' => $bookingIds,
+            ]);
         }
 
         return response()->json(['status' => 'ok']);
+    }
+
+    private function sendETicketJikaSiap(Booking $booking, ?int $actorId, string $role, ?string $ipAddress): void
+    {
+        if ($booking->status_bayar !== Booking::STATUS_BAYAR_LUNAS || blank($booking->email_pemesan)) {
+            return;
+        }
+
+        if ($this->eTicketMailService->send($booking)) {
+            AuditLog::catat(
+                $actorId,
+                $role,
+                'EMAIL_ETICKET_TERKIRIM',
+                "E-Ticket booking {$booking->kode_booking} berhasil dikirim ke {$booking->email_pemesan}.",
+                $ipAddress,
+            );
+        }
     }
 
     /**

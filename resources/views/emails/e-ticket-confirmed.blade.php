@@ -48,9 +48,9 @@
                         </span>
                     </div>
 
-                    <!-- Barcode SVG Render -->
+                    <!-- Barcode PNG via HTTPS agar aman ditampilkan di Gmail -->
                     <div style="margin-top: 14px; max-width: 320px; margin-left: auto; margin-right: auto; overflow: hidden;">
-                        {!! $barcodeSvg !!}
+                        <img src="{{ $barcodeImageUrl }}" alt="Barcode E-Ticket" width="320" height="90" style="display: block; width: 100%; height: auto; background-color: #ffffff;" />
                     </div>
                 </div>
             </td>

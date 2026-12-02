@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\ETicketConfirmedMail;
-use App\Mail\TerimaKasihOfflineMail;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Lapangan;
 use App\Models\Tarif;
 use App\Models\User;
+use App\Services\BrevoMailService;
+use App\Services\ETicketMailService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +17,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class PetugasController extends Controller
@@ -224,8 +223,15 @@ class PetugasController extends Controller
 
         // Kirim email ucapan terima kasih dan link ulasan jika email penyewa diisi
         if (!empty($booking->email_pemesan)) {
-            try {
-                Mail::to($booking->email_pemesan)->send(new TerimaKasihOfflineMail($booking));
+            if (app(BrevoMailService::class)->sendView(
+                $booking->email_pemesan,
+                "Terima kasih telah bermain di {$booking->lapangan->nama_gor}",
+                'emails.terima-kasih-offline',
+                [
+                    'booking' => $booking,
+                    'reviewUrl' => url("/lapangan/{$booking->lapangan_id}/ulasan"),
+                ],
+            )) {
                 AuditLog::catat(
                     $user->id,
                     'petugas',
@@ -233,8 +239,6 @@ class PetugasController extends Controller
                     "Email ucapan terima kasih dan tautan ulasan court berhasil dikirim ke {$booking->email_pemesan} untuk booking offline {$booking->kode_booking}",
                     $request->ip()
                 );
-            } catch (\Throwable $e) {
-                Log::warning("Gagal mengirim email terima kasih offline {$booking->kode_booking}: " . $e->getMessage());
             }
         }
 
@@ -369,9 +373,7 @@ class PetugasController extends Controller
 
         // Kirim E-Ticket via Email lengkap dengan Barcode & QR Code
         if (!empty($booking->email_pemesan)) {
-            try {
-                $booking->loadMissing('lapangan');
-                Mail::to($booking->email_pemesan)->send(new ETicketConfirmedMail($booking));
+            if (app(ETicketMailService::class)->send($booking)) {
                 AuditLog::catat(
                     $booking->user_id,
                     'petugas',
@@ -379,8 +381,6 @@ class PetugasController extends Controller
                     "E-Ticket resmi dan Barcode untuk booking {$booking->kode_booking} ({$booking->kode_e_ticket}) berhasil dikirim ke email {$booking->email_pemesan}",
                     $request->ip()
                 );
-            } catch (\Throwable $e) {
-                Log::warning("Gagal mengirim email E-Ticket {$booking->kode_booking}: " . $e->getMessage());
             }
         }
 

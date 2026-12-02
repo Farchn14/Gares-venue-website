@@ -16,6 +16,8 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
+    'admin_notification_email' => env('ADMIN_NOTIFICATION_EMAIL', 'garesvenue@gmail.com'),
+
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations
@@ -112,7 +114,7 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'garesvenue@gmail.com'),
-        'name' => env('MAIL_FROM_NAME', 'Garés'),
+        'name' => env('MAIL_FROM_NAME', 'Garés Venue'),
     ],
 
 ];

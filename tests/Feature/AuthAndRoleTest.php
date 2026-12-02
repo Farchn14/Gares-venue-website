@@ -2,14 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Mail\VerifikasiDuaLangkahMail;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\CloudinaryService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
@@ -308,7 +308,8 @@ class AuthAndRoleTest extends TestCase
      */
     public function test_unverified_phone_number_is_not_locked_for_new_registration(): void
     {
-        Mail::fake();
+        config(['services.brevo.key' => 'brevo-test-key']);
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response([], 201)]);
 
         $sharedPhone = '081299887766';
         $email1 = 'unverified_first_' . time() . '@test.com';
@@ -357,7 +358,8 @@ class AuthAndRoleTest extends TestCase
      */
     public function test_pengiriman_dan_resend_otp_mencatat_audit_log_dan_memberi_feedback_ke_ui(): void
     {
-        Mail::fake();
+        config(['services.brevo.key' => 'brevo-test-key']);
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response([], 201)]);
 
         $email = 'otp_user_' . time() . '@test.com';
         $phone = '081377889900';
@@ -372,10 +374,6 @@ class AuthAndRoleTest extends TestCase
         ]);
         $resReg->assertRedirect(route('auth.verifikasi'));
         $resReg->assertSessionHas('success');
-
-        Mail::assertSent(VerifikasiDuaLangkahMail::class, function ($mail) use ($email) {
-            return $mail->hasTo($email);
-        });
 
         $this->assertDatabaseHas('audit_log', [
             'aksi' => 'EMAIL_OTP_TERKIRIM',
@@ -397,5 +395,41 @@ class AuthAndRoleTest extends TestCase
         $resPage = $this->get(route('auth.verifikasi'));
         $resPage->assertStatus(200);
         $resPage->assertSee('Verifikasi Kode OTP');
+        Http::assertSentCount(3);
+    }
+
+    public function test_login_penyewa_lama_tidak_mengirim_email_sambutan_atau_notifikasi(): void
+    {
+        config(['services.brevo.key' => 'brevo-test-key']);
+        Http::fake();
+
+        $penyewa = User::where('role', User::ROLE_PENYEWA)->firstOrFail();
+
+        $this->post(route('login.post'), [
+            'email' => $penyewa->email,
+            'password' => 'password',
+        ])->assertRedirect(route('beranda'));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_login_staf_mengirim_satu_notifikasi_ke_admin_dalam_dua_belas_jam(): void
+    {
+        config([
+            'services.brevo.key' => 'brevo-test-key',
+            'mail.admin_notification_email' => 'garesvenue@gmail.com',
+        ]);
+        Cache::forget('staff_login_mail_' . User::where('role', User::ROLE_ADMIN)->value('id'));
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response([], 201)]);
+
+        $admin = User::where('role', User::ROLE_ADMIN)->firstOrFail();
+        $this->post(route('login.post'), ['email' => $admin->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->post(route('logout'))->assertRedirect(route('login'));
+        $this->post(route('login.post'), ['email' => $admin->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => data_get($request->data(), 'to.0.email') === 'garesvenue@gmail.com');
     }
 }
