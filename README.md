@@ -41,5 +41,5 @@
 
 1. **Clone repositori & masuk ke direktori proyek**
    ```bash
-   git clone <url-repositori-anda>.git
+   git clone https://github.com/Farchn14/Gares-venue-website.git
    cd gares-venue-website
