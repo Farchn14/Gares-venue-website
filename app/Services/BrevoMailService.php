@@ -45,8 +45,7 @@ class BrevoMailService
         string $htmlContent,
         array $attachments = [],
         ?array $replyTo = null,
-    ): bool
-    {
+    ): bool {
         return $this->sendHtmlWithReplyTo($email, $subject, $htmlContent, $attachments, $replyTo);
     }
 
@@ -59,8 +58,7 @@ class BrevoMailService
         string $htmlContent,
         array $attachments = [],
         ?array $replyTo = null,
-    ): bool
-    {
+    ): bool {
         $this->lastDelivery = [
             'successful' => false,
             'status' => null,
@@ -70,8 +68,10 @@ class BrevoMailService
         ];
 
         $apiKey = config('services.brevo.key');
-        $fromAddress = config('mail.from.address');
-        $fromName = config('mail.from.name');
+        $sender = [
+            'email' => config('mail.from.address'),
+            'name' => config('mail.from.name'),
+        ];
 
         if (blank($apiKey)) {
             Log::warning('BREVO_API_KEY kosong; email tidak dikirim.', [
@@ -84,22 +84,9 @@ class BrevoMailService
         }
 
         try {
-            $resolvedReplyTo = filter_var($replyTo['email'] ?? null, FILTER_VALIDATE_EMAIL)
-                ? [
-                    'email' => $replyTo['email'],
-                    'name' => $replyTo['name'] ?? $replyTo['email'],
-                ]
-                : [
-                    'email' => $fromAddress,
-                    'name' => $fromName,
-                ];
-
             $payload = [
-                'sender' => [
-                    'email' => $fromAddress,
-                    'name' => $fromName,
-                ],
-                'replyTo' => $resolvedReplyTo,
+                'sender' => $sender,
+                'replyTo' => $this->resolveReplyTo($replyTo, $sender),
                 'to' => [['email' => $email]],
                 'subject' => $subject,
                 'htmlContent' => $htmlContent,
@@ -170,5 +157,23 @@ class BrevoMailService
         $text = preg_replace('/\s*\R\s*/u', "\n", $text) ?? '';
 
         return trim($text);
+    }
+
+    /**
+     * Reply-to boleh diarahkan ke pelapor yang valid tanpa mengubah sender resmi.
+     */
+    private function resolveReplyTo(?array $replyTo, array $sender): array
+    {
+        $email = $replyTo['email'] ?? null;
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return $sender;
+        }
+
+        $name = trim((string) ($replyTo['name'] ?? ''));
+
+        return [
+            'email' => $email,
+            'name' => $name !== '' ? $name : $sender['name'],
+        ];
     }
 }

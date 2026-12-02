@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\JenisLapangan;
 use App\Models\Lapangan;
@@ -16,6 +15,7 @@ use Tests\TestCase;
 class PenyewaAndPaymentTest extends TestCase
 {
     protected User $penyewa;
+
     protected Lapangan $lapangan;
 
     protected function setUp(): void
@@ -37,7 +37,7 @@ class PenyewaAndPaymentTest extends TestCase
         }
 
         $this->lapangan = Lapangan::first();
-        if (!$this->lapangan) {
+        if (! $this->lapangan) {
             $jenis = JenisLapangan::first() ?? JenisLapangan::create([
                 'nama' => 'Badminton',
                 'ikon' => 'ri-shuttlecock-line',
@@ -260,7 +260,7 @@ class PenyewaAndPaymentTest extends TestCase
 
         $this->get(route('lapangan.show', ['lapangan' => $this->lapangan, 'tanggal' => $selectedDate]))
             ->assertOk()
-            ->assertSee('value="' . $selectedDate . '"', false);
+            ->assertSee('value="'.$selectedDate.'"', false);
 
         $this->get(route('lapangan.show', ['lapangan' => $this->lapangan, 'tanggal' => 'bukan-tanggal']))
             ->assertOk();
@@ -302,8 +302,8 @@ class PenyewaAndPaymentTest extends TestCase
 
         // Buat booking terkonfirmasi terlebih dahulu pada slot 10:00 - 11:00
         Booking::create([
-            'kode_booking' => 'GRS-CONF-' . strtoupper(Str::random(6)),
-            'kode_e_ticket' => 'ETK-TEST-' . strtoupper(Str::random(6)),
+            'kode_booking' => 'GRS-CONF-'.strtoupper(Str::random(6)),
+            'kode_e_ticket' => 'ETK-TEST-'.strtoupper(Str::random(6)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -396,7 +396,7 @@ class PenyewaAndPaymentTest extends TestCase
     public function test_pembayaran_proses_renders_simulation_interface(): void
     {
         $booking = Booking::create([
-            'kode_booking' => 'GRS-PAY-' . strtoupper(Str::random(6)),
+            'kode_booking' => 'GRS-PAY-'.strtoupper(Str::random(6)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -433,7 +433,7 @@ class PenyewaAndPaymentTest extends TestCase
         $jamSelesai = sprintf('%02d:00:00', $uniqueHour + 1);
 
         $booking = Booking::create([
-            'kode_booking' => 'GRS-CONFIRM-' . strtoupper(Str::random(5)),
+            'kode_booking' => 'GRS-CONFIRM-'.strtoupper(Str::random(5)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -487,7 +487,7 @@ class PenyewaAndPaymentTest extends TestCase
 
         // Penyewa A memiliki booking berstatus 'menunggu'
         Booking::create([
-            'kode_booking' => 'GRS-LOCK-' . strtoupper(Str::random(5)),
+            'kode_booking' => 'GRS-LOCK-'.strtoupper(Str::random(5)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -503,7 +503,7 @@ class PenyewaAndPaymentTest extends TestCase
         // Penyewa B mencoba memilih slot yang sama
         $penyewaB = User::factory()->create([
             'role' => User::ROLE_PENYEWA,
-            'email' => 'penyewa.b.' . time() . '@example.com',
+            'email' => 'penyewa.b.'.time().'@example.com',
             'password' => bcrypt('password'),
         ]);
 
@@ -527,8 +527,8 @@ class PenyewaAndPaymentTest extends TestCase
 
         // 1. Status 'menunggu' -> ditolak dengan warning
         $bookingMenunggu = Booking::create([
-            'kode_booking' => 'GRS-PDF-1-' . strtoupper(Str::random(6)),
-            'kode_e_ticket' => 'ETK-PDF-' . strtoupper(Str::random(8)),
+            'kode_booking' => 'GRS-PDF-1-'.strtoupper(Str::random(6)),
+            'kode_e_ticket' => 'ETK-PDF-'.strtoupper(Str::random(8)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -550,8 +550,8 @@ class PenyewaAndPaymentTest extends TestCase
 
         // 2. Status 'terkonfirmasi' -> berhasil mengunduh file PDF
         $bookingTerkonfirmasi = Booking::create([
-            'kode_booking' => 'GRS-PDF-2-' . strtoupper(Str::random(6)),
-            'kode_e_ticket' => 'ETK-PDF-' . strtoupper(Str::random(8)),
+            'kode_booking' => 'GRS-PDF-2-'.strtoupper(Str::random(6)),
+            'kode_e_ticket' => 'ETK-PDF-'.strtoupper(Str::random(8)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -578,8 +578,8 @@ class PenyewaAndPaymentTest extends TestCase
     public function test_reject_pesanan_within_limit_updates_status(): void
     {
         $booking = Booking::create([
-            'kode_booking' => 'GRS-REJECT-' . strtoupper(Str::random(5)),
-            'kode_e_ticket' => 'ETK-REJ-' . strtoupper(Str::random(6)),
+            'kode_booking' => 'GRS-REJECT-'.strtoupper(Str::random(5)),
+            'kode_e_ticket' => 'ETK-REJ-'.strtoupper(Str::random(6)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -616,8 +616,8 @@ class PenyewaAndPaymentTest extends TestCase
     public function test_reject_pesanan_fails_if_already_scanned(): void
     {
         $booking = Booking::create([
-            'kode_booking' => 'GRS-SCANNED-' . strtoupper(Str::random(5)),
-            'kode_e_ticket' => 'ETK-SCN-' . strtoupper(Str::random(6)),
+            'kode_booking' => 'GRS-SCANNED-'.strtoupper(Str::random(5)),
+            'kode_e_ticket' => 'ETK-SCN-'.strtoupper(Str::random(6)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -645,7 +645,7 @@ class PenyewaAndPaymentTest extends TestCase
     public function test_kirim_ulasan_for_finished_booking(): void
     {
         $booking = Booking::create([
-            'kode_booking' => 'GRS-DONE-' . strtoupper(Str::random(5)),
+            'kode_booking' => 'GRS-DONE-'.strtoupper(Str::random(5)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -738,8 +738,8 @@ class PenyewaAndPaymentTest extends TestCase
         $testUser = User::factory()->create([
             'role' => User::ROLE_PENYEWA,
             'nama' => 'Penyewa Profil Test',
-            'username' => 'profil_' . strtolower(Str::random(6)),
-            'email' => 'profil.' . Str::random(6) . '@example.com',
+            'username' => 'profil_'.strtolower(Str::random(6)),
+            'email' => 'profil.'.Str::random(6).'@example.com',
             'password' => bcrypt('password'),
         ]);
 
@@ -755,7 +755,7 @@ class PenyewaAndPaymentTest extends TestCase
         $response->assertSee('Ubah Kata Sandi');
 
         // Ubah Username Sukses
-        $newUsername = 'penyewa_' . strtolower(Str::random(6));
+        $newUsername = 'penyewa_'.strtolower(Str::random(6));
         $updateUserRes = $this->actingAs($testUser)->put(route('profil.username'), [
             'username' => $newUsername,
         ]);
@@ -833,6 +833,39 @@ class PenyewaAndPaymentTest extends TestCase
         ]);
         $this->assertTrue($response->json('success'));
         $this->assertEquals($today, $response->json('tanggal'));
+    }
+
+    /**
+     * Detail GOR menyediakan kontrak filter court dan sesi yang dapat
+     * disinkronkan tanpa mengubah struktur layout kartu yang ada.
+     */
+    public function test_detail_lapangan_exposes_dynamic_filter_contract(): void
+    {
+        $selectedDate = Carbon::now('Asia/Jakarta')->addDays(14)->toDateString();
+        $courtSport = mb_strtolower(trim((string) $this->lapangan->jenisLapangan->nama));
+
+        $detailResponse = $this->get(route('lapangan.show', [
+            'lapangan' => $this->lapangan,
+            'tanggal' => $selectedDate,
+        ]));
+
+        $detailResponse->assertOk()
+            ->assertSee('data-cabor-token="'.$courtSport.'"', false)
+            ->assertSee('data-slot-entry', false)
+            ->assertSee('data-session=', false)
+            ->assertSee('data-available=', false)
+            ->assertSee('function refreshAvailableScheduleCount', false)
+            ->assertSee('sessionMeta.open', false)
+            ->assertSee('let currentSportFilter = \'all\';', false)
+            ->assertSee('function applyActiveCourtFilters', false)
+            ->assertSee('applyActiveCourtFilters();', false);
+
+        $this->getJson(route('lapangan.slots.json', [
+            'lapangan' => $this->lapangan,
+            'tanggal' => $selectedDate,
+        ]))->assertOk()->assertJsonStructure([
+            'session_meta' => ['open', 'lampu', 'close'],
+        ]);
     }
 
     /**
@@ -982,7 +1015,7 @@ class PenyewaAndPaymentTest extends TestCase
 
         // 1. Booking pasca bayar: status_bayar = lunas, status_booking = menunggu
         $booking = Booking::create([
-            'kode_booking' => 'BK-CYCLE-' . rand(1000, 9999),
+            'kode_booking' => 'BK-CYCLE-'.rand(1000, 9999),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -1052,7 +1085,7 @@ class PenyewaAndPaymentTest extends TestCase
 
         // 1. Penolakan Bentrok Jadwal / Double Booking
         $existingBooking = Booking::create([
-            'kode_booking' => 'BK-EXIST-' . rand(1000, 9999),
+            'kode_booking' => 'BK-EXIST-'.rand(1000, 9999),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -1134,7 +1167,7 @@ class PenyewaAndPaymentTest extends TestCase
         ]);
 
         $pendingBooking = Booking::create([
-            'kode_booking' => 'BK-NOTIF-' . rand(1000, 9999),
+            'kode_booking' => 'BK-NOTIF-'.rand(1000, 9999),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -1238,8 +1271,8 @@ class PenyewaAndPaymentTest extends TestCase
     public function test_status_check_endpoint_and_webmail_url_generation(): void
     {
         $uniqueBooking = Booking::create([
-            'kode_booking' => 'GRS-CHK-' . strtoupper(Str::random(6)),
-            'kode_e_ticket' => 'ETK-CHK-' . strtoupper(Str::random(8)),
+            'kode_booking' => 'GRS-CHK-'.strtoupper(Str::random(6)),
+            'kode_e_ticket' => 'ETK-CHK-'.strtoupper(Str::random(8)),
             'user_id' => $this->penyewa->id,
             'lapangan_id' => $this->lapangan->id,
             'tipe_booking' => Booking::TIPE_ONLINE,
@@ -1274,8 +1307,8 @@ class PenyewaAndPaymentTest extends TestCase
                     'webmail_url',
                     'kontak_petugas',
                     'pdf_url',
-                ]
-            ]
+                ],
+            ],
         ]);
 
         $bookings = $response->json('bookings');

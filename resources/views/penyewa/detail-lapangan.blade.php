@@ -293,9 +293,9 @@
                 </div>
 
                 <div class="space-y-2 text-xs">
-                    <button type="button" onclick="applyTimeSlotFilter('all')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Semua Sesi (06:00 - 24:00)</button>
-                    <button type="button" onclick="applyTimeSlotFilter('siang')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Sesi Siang (06:00 - 17:00)</button>
-                    <button type="button" onclick="applyTimeSlotFilter('malam')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Sesi Malam / Berlampu (17:00 - 24:00)</button>
+                    <button type="button" onclick="applyTimeSlotFilter('all')" id="time-filter-all" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Semua Sesi ({{ $sessionMeta['open'] }} - {{ $sessionMeta['close'] }})</button>
+                    <button type="button" onclick="applyTimeSlotFilter('siang')" id="time-filter-siang" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Sesi Siang ({{ $sessionMeta['open'] }} - {{ $sessionMeta['lampu'] }})</button>
+                    <button type="button" onclick="applyTimeSlotFilter('malam')" id="time-filter-malam" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Sesi Malam / Berlampu ({{ $sessionMeta['lampu'] }} - {{ $sessionMeta['close'] }})</button>
                     <button type="button" onclick="toggleTimeFilterModal(); toggleSportFilterModal()" class="hidden md:flex w-full items-center gap-2 text-left p-3 rounded-xl border border-slate-200 hover:bg-sky-50 hover:border-sky-200 font-semibold text-slate-700">
                         <i class="ri-basketball-line text-[#2C99D6]"></i>
                         Filter Cabor
@@ -315,7 +315,7 @@
                 </div>
                 <div class="space-y-2 text-xs">
                     <button type="button" onclick="applySportFilter('all')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-sky-50 hover:border-sky-200 font-semibold text-slate-700">Semua Cabor</button>
-                    @foreach($lapangan->daftar_cabang_olahraga as $cabang)
+                    @foreach($availableSports as $cabang)
                         <button type="button" onclick="applySportFilter(@js(strtolower($cabang)))" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-sky-50 hover:border-sky-200 font-semibold text-slate-700">{{ $cabang }}</button>
                     @endforeach
                 </div>
@@ -343,6 +343,7 @@
                         $tersedia = $courtData['tersedia_count'];
                         $isMaintenance = ($court->status === \App\Models\Lapangan::STATUS_MAINTENANCE);
                         $isNonaktif = ($court->status === \App\Models\Lapangan::STATUS_NONAKTIF);
+                        $courtSportToken = mb_strtolower(trim((string) ($court->jenisLapangan?->nama ?? '')));
 
                         $cPhotos = $court->daftar_foto_court;
                         if (empty($cPhotos)) {
@@ -350,7 +351,7 @@
                         }
                     @endphp
 
-                    <div id="court-card-{{ $court->id }}" data-cabor="{{ strtolower(implode('|', $court->daftar_cabang_olahraga)) }}" class="court-card bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 sm:p-6 space-y-5">
+                    <div id="court-card-{{ $court->id }}" data-cabor-token="{{ $courtSportToken }}" class="court-card bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 sm:p-6 space-y-5">
                         <!-- Bagian Atas: 2 Kolom (Foto Court Kiri + Spek Kanan) -->
                         <div class="flex flex-col md:flex-row items-start gap-6">
                             <!-- Kolom Kiri: Foto Court Card dengan Navigasi Foto + Tombol "Lihat semua foto" -->
@@ -444,14 +445,14 @@
                                 @forelse($courtData['slots'] as $slot)
                                     @if($slot['is_booked'])
                                         <!-- Slot Terisi / Booked -->
-                                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
+                                        <div data-slot-entry data-session="{{ $slot['is_malam'] ? 'malam' : 'siang' }}" data-available="false" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
                                             <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
                                             <p class="text-xs font-bold text-slate-500 my-0.5">{{ $slot['slot_str'] }}</p>
                                             <p class="text-xs font-bold mt-1 text-slate-400">Booked</p>
                                         </div>
                                     @else
                                         <!-- Slot Tersedia (Rp 50.000 / Selected State sesuai image_c9a921.png) -->
-                                        <label class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
+                                        <label data-slot-entry data-session="{{ $slot['is_malam'] ? 'malam' : 'siang' }}" data-available="{{ $slot['is_available'] ? 'true' : 'false' }}" class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
                                             <input type="checkbox" name="slots[]" value="{{ $court->id }}#{{ $slot['slot_str'] }}"
                                                    data-court-id="{{ $court->id }}"
                                                    data-harga="{{ $slot['harga'] }}"
@@ -639,6 +640,8 @@
 <script>
     let abortController = null;
     let currentTimeFilter = 'all';
+    let currentSportFilter = 'all';
+    let sessionMeta = @json($sessionMeta);
 
     // Data Galeri GOR & Court untuk Modal Lightbox
     const GOR_PHOTOS = @json($gorPhotos);
@@ -786,31 +789,45 @@
     }
 
     function applySportFilter(category) {
-        const normalizedCategory = (category || 'all').toLowerCase();
-        document.querySelectorAll('.court-card').forEach(card => {
-            const sports = (card.dataset.cabor || '').toLowerCase();
-            card.classList.toggle('hidden', normalizedCategory !== 'all' && !sports.includes(normalizedCategory));
-        });
+        const normalizedCategory = (category || 'all').trim().toLowerCase();
+        currentSportFilter = normalizedCategory;
+        applyActiveCourtFilters();
         const modal = document.getElementById('sport-filter-modal');
         if (modal) modal.classList.add('hidden');
     }
 
-    function applyTimeSlotFilter(category) {
-        currentTimeFilter = category;
-        toggleTimeFilterModal();
-        const slotLabels = document.querySelectorAll('.slot-checkbox-label');
-        slotLabels.forEach(label => {
-            const timeEl = label.querySelector('.slot-time');
-            if (!timeEl) return;
-            const hour = parseInt(timeEl.innerText.split(':')[0]);
-            if (category === 'all') {
-                label.style.display = '';
-            } else if (category === 'siang') {
-                label.style.display = (hour < 17) ? '' : 'none';
-            } else if (category === 'malam') {
-                label.style.display = (hour >= 17) ? '' : 'none';
-            }
+    function applyActiveCourtFilters() {
+        document.querySelectorAll('.court-card').forEach(card => {
+            const matchesSport = currentSportFilter === 'all' || card.dataset.caborToken === currentSportFilter;
+            card.classList.toggle('hidden', !matchesSport);
+            card.querySelectorAll('[data-slot-entry]').forEach(slot => {
+                slot.style.display = currentTimeFilter === 'all' || slot.dataset.session === currentTimeFilter ? '' : 'none';
+            });
+            refreshAvailableScheduleCount(card);
         });
+    }
+
+    function updateTimeFilterLabels() {
+        document.getElementById('time-filter-all').textContent = `Semua Sesi (${sessionMeta.open} - ${sessionMeta.close})`;
+        document.getElementById('time-filter-siang').textContent = `Sesi Siang (${sessionMeta.open} - ${sessionMeta.lampu})`;
+        document.getElementById('time-filter-malam').textContent = `Sesi Malam / Berlampu (${sessionMeta.lampu} - ${sessionMeta.close})`;
+    }
+
+    function refreshAvailableScheduleCount(card) {
+        const availableCount = [...card.querySelectorAll('[data-slot-entry][data-available="true"]')]
+            .filter(slot => slot.style.display !== 'none')
+            .length;
+        const label = card.querySelector('[id^="label-tersedia-"]');
+        if (label) label.textContent = `${availableCount} Jadwal Tersedia`;
+    }
+
+    function applyTimeSlotFilter(category, closeModal = true) {
+        currentTimeFilter = category;
+        applyActiveCourtFilters();
+        if (closeModal) {
+            const modal = document.getElementById('time-filter-modal');
+            if (modal && !modal.classList.contains('hidden')) modal.classList.add('hidden');
+        }
     }
 
     // -------------------------------------------------------------
@@ -1006,6 +1023,10 @@
             const data = await response.json();
 
             if (data.success && data.courts) {
+                if (data.session_meta) {
+                    sessionMeta = data.session_meta;
+                    updateTimeFilterLabels();
+                }
                 renderCourtSlots(data.courts);
             }
         } catch (err) {
@@ -1076,7 +1097,7 @@
                         if (slot.is_terlewat) return;
                         if (slot.is_booked) {
                             slotsHtml += `
-                                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
+                                <div data-slot-entry data-session="${slot.is_malam ? 'malam' : 'siang'}" data-available="false" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-slate-400 cursor-not-allowed select-none">
                                     <p class="text-[10px] text-slate-400 font-medium">60 Menit</p>
                                     <p class="text-xs font-bold text-slate-500 my-0.5">${slot.slot_str}</p>
                                     <p class="text-xs font-bold mt-1 text-slate-400">Booked</p>
@@ -1084,7 +1105,7 @@
                             `;
                         } else {
                             slotsHtml += `
-                                <label class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
+                                <label data-slot-entry data-session="${slot.is_malam ? 'malam' : 'siang'}" data-available="${slot.is_available ? 'true' : 'false'}" class="slot-checkbox-label p-3.5 rounded-2xl border border-slate-200 hover:border-[#2C99D6] bg-white cursor-pointer text-center transition-all flex flex-col justify-between hover:shadow-xs group">
                                     <input type="checkbox" name="slots[]" value="${court.id}#${slot.slot_str}"
                                            data-court-id="${court.id}"
                                            data-harga="${slot.harga}"
@@ -1113,9 +1134,7 @@
             }
         });
 
-        if (currentTimeFilter !== 'all') {
-            applyTimeSlotFilter(currentTimeFilter);
-        }
+        applyActiveCourtFilters();
     }
 
     // -------------------------------------------------------------

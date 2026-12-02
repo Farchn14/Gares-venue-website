@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Services\BrevoMailService;
-use App\Services\ETicketMailService;
 use App\Models\Booking;
 use App\Models\Lapangan;
-use Illuminate\Support\Facades\Http;
+use App\Services\BrevoMailService;
+use App\Services\ETicketMailService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class BrevoMailServiceTest extends TestCase
@@ -84,7 +84,34 @@ class BrevoMailServiceTest extends TestCase
 
         $this->assertTrue($terkirim);
         $this->assertSame('brevo-123', $service->lastDelivery()['message_id']);
-        Http::assertSent(fn ($request) => data_get($request->data(), 'replyTo.email') === 'pelapor@example.test');
+        Http::assertSent(fn ($request) => data_get($request->data(), 'sender.email') === 'garesvenue@gmail.com'
+            && data_get($request->data(), 'sender.name') === 'Garés Venue'
+            && data_get($request->data(), 'replyTo.email') === 'pelapor@example.test'
+            && data_get($request->data(), 'replyTo.name') === 'Pelapor Garés');
+    }
+
+    public function test_reply_to_without_name_uses_official_display_name_without_changing_sender(): void
+    {
+        config([
+            'services.brevo.key' => 'brevo-test-key',
+            'mail.from.address' => 'garesvenue@gmail.com',
+            'mail.from.name' => 'Garés Venue',
+        ]);
+        Http::fake(['https://api.brevo.com/v3/smtp/email' => Http::response(['messageId' => 'brevo-456'], 201)]);
+
+        $terkirim = app(BrevoMailService::class)->sendHtml(
+            'admin@example.test',
+            'Laporan masalah Garés',
+            '<p>Laporan pengujian</p>',
+            [],
+            ['email' => 'pelapor@example.test'],
+        );
+
+        $this->assertTrue($terkirim);
+        Http::assertSent(fn ($request) => data_get($request->data(), 'sender.email') === 'garesvenue@gmail.com'
+            && data_get($request->data(), 'sender.name') === 'Garés Venue'
+            && data_get($request->data(), 'replyTo.email') === 'pelapor@example.test'
+            && data_get($request->data(), 'replyTo.name') === 'Garés Venue');
     }
 
     public function test_command_pengujian_brevo_melaporkan_message_id(): void

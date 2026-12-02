@@ -6,8 +6,8 @@ use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\JenisLapangan;
 use App\Models\Lapangan;
-use App\Models\Tarif;
 use App\Models\User;
+use App\Services\BarcodeService;
 use App\Services\BrevoMailService;
 use App\Services\ETicketMailService;
 use App\Services\PaymentGatewayService;
@@ -16,6 +16,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -27,6 +28,7 @@ use Illuminate\Validation\Rule;
 class PenyewaController extends Controller
 {
     protected PaymentGatewayService $paymentService;
+
     protected ETicketMailService $eTicketMailService;
 
     public function __construct(PaymentGatewayService $paymentService, ETicketMailService $eTicketMailService)
@@ -54,7 +56,7 @@ class PenyewaController extends Controller
         // Konfigurasi reCAPTCHA & Fallback Challenge Anti-Bot
         $recaptchaSiteKey = config('services.recaptcha.site_key');
         $recaptchaSecret = config('services.recaptcha.secret_key');
-        $useRecaptcha = !empty($recaptchaSiteKey) && !empty($recaptchaSecret);
+        $useRecaptcha = ! empty($recaptchaSiteKey) && ! empty($recaptchaSecret);
 
         // Fallback server-side verification: challenge matematika sederhana
         $num1 = rand(3, 9);
@@ -89,7 +91,7 @@ class PenyewaController extends Controller
         ]);
 
         $recaptchaSecret = config('services.recaptcha.secret_key');
-        $useRecaptcha = !empty(config('services.recaptcha.site_key')) && !empty($recaptchaSecret);
+        $useRecaptcha = ! empty(config('services.recaptcha.site_key')) && ! empty($recaptchaSecret);
 
         if ($useRecaptcha) {
             $recaptchaResponse = $request->input('g-recaptcha-response');
@@ -104,17 +106,18 @@ class PenyewaController extends Controller
                     'remoteip' => $request->ip(),
                 ]);
 
-                if (!$verify->json('success')) {
+                if (! $verify->json('success')) {
                     return back()->withInput()->withErrors(['robot_check' => 'Verifikasi reCAPTCHA tidak valid. Silakan coba kembali.']);
                 }
             } catch (\Throwable $e) {
-                Log::warning('reCAPTCHA verification exception: ' . $e->getMessage());
+                Log::warning('reCAPTCHA verification exception: '.$e->getMessage());
+
                 return back()->withInput()->withErrors(['robot_check' => 'Gagal memverifikasi respon reCAPTCHA dengan server Google. Silakan coba beberapa saat lagi.']);
             }
         } else {
             // Fallback server-side anti-bot verification
             $robotCheck = $request->input('robot_check');
-            if (!$robotCheck) {
+            if (! $robotCheck) {
                 return back()->withInput()->withErrors(['robot_check' => 'Harap centang verifikasi "Saya bukan robot" untuk keamanan.']);
             }
 
@@ -143,8 +146,8 @@ class PenyewaController extends Controller
             app(BrevoMailService::class)->sendHtml(
                 config('mail.admin_notification_email'),
                 'Laporan masalah Garés',
-                '<p><strong>Laporan Garés</strong></p><p>Nama: ' . e($kontak) . '</p><p>Kategori: '
-                    . e($validated['kategori_masalah']) . '</p><p>' . nl2br(e($validated['deskripsi_masalah'])) . '</p>',
+                '<p><strong>Laporan Garés</strong></p><p>Nama: '.e($kontak).'</p><p>Kategori: '
+                    .e($validated['kategori_masalah']).'</p><p>'.nl2br(e($validated['deskripsi_masalah'])).'</p>',
                 [],
                 filter_var($pelapor?->email, FILTER_VALIDATE_EMAIL)
                     ? ['email' => $pelapor->email, 'name' => $pelapor->nama]
@@ -183,8 +186,8 @@ class PenyewaController extends Controller
             $cari = $request->cari;
             $query->where(function ($q) use ($cari) {
                 $q->where('nama_gor', 'like', "%{$cari}%")
-                  ->orWhere('nama_court', 'like', "%{$cari}%")
-                  ->orWhere('kota', 'like', "%{$cari}%");
+                    ->orWhere('nama_court', 'like', "%{$cari}%")
+                    ->orWhere('kota', 'like', "%{$cari}%");
             });
         }
 
@@ -248,6 +251,8 @@ class PenyewaController extends Controller
         $gorCourts = Lapangan::with(['jenisLapangan', 'tarif'])
             ->where('gor_kode', $lapangan->gor_kode)
             ->get();
+        $availableSports = $this->availableSportsForCourts($gorCourts);
+        $sessionMeta = $this->sessionMetaForCourt($lapangan, $carbonDate);
         $bookedByCourt = Booking::whereIn('lapangan_id', $gorCourts->pluck('id'))
             ->where('tanggal', $carbonDate->toDateString())
             ->whereIn('status_booking', [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI, Booking::STATUS_MENUNGGU])
@@ -277,6 +282,8 @@ class PenyewaController extends Controller
         return view('penyewa.detail-lapangan', compact(
             'lapangan',
             'gorCourts',
+            'availableSports',
+            'sessionMeta',
             'selectedDate',
             'carbonDate',
             'dateDays',
@@ -346,6 +353,7 @@ class PenyewaController extends Controller
             'success' => true,
             'tanggal' => $selectedDate,
             'tanggal_formatted' => $carbonDate->locale('id')->isoFormat('dddd, D MMMM Y'),
+            'session_meta' => $this->sessionMetaForCourt($lapangan, $carbonDate),
             'courts' => $courtsData,
         ]);
     }
@@ -404,7 +412,7 @@ class PenyewaController extends Controller
      */
     public function tambahKeranjang(Request $request): RedirectResponse
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login')->with('info', 'Silakan masuk terlebih dahulu untuk menambahkan jadwal ke keranjang.');
         }
 
@@ -418,7 +426,7 @@ class PenyewaController extends Controller
         $user = Auth::user();
 
         // 1. Validasi Akun: Wajib verifikasi 2-langkah sebelum memesan
-        if ($user->isPenyewa() && !$user->isFullyVerified()) {
+        if ($user->isPenyewa() && ! $user->isFullyVerified()) {
             return redirect()->route('auth.verifikasi')->with('info', 'Harap selesaikan verifikasi 2 langkah akun Anda sebelum memesan lapangan.');
         }
 
@@ -455,7 +463,7 @@ class PenyewaController extends Controller
             }
 
             // 4. Validasi sesi yang telah terlewat dibanding waktu Asia/Jakarta
-            $slotStartCarbon = Carbon::parse($request->tanggal . ' ' . $jamMulai, 'Asia/Jakarta');
+            $slotStartCarbon = Carbon::parse($request->tanggal.' '.$jamMulai, 'Asia/Jakarta');
             if ($slotStartCarbon->lessThanOrEqualTo($now)) {
                 return back()->with('error', "Sesi jadwal {$jamMulai} - {$jamSelesai} telah terlewat dibanding waktu sekarang dan tidak dapat dipesan.");
             }
@@ -468,7 +476,7 @@ class PenyewaController extends Controller
             $harga = $targetCourt->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
 
             Booking::create([
-                'kode_booking' => 'GRS-CRT-' . strtoupper(Str::random(8)),
+                'kode_booking' => 'GRS-CRT-'.strtoupper(Str::random(8)),
                 'kode_e_ticket' => null,
                 'user_id' => $user->id,
                 'petugas_id' => null,
@@ -478,8 +486,8 @@ class PenyewaController extends Controller
                 'email_pemesan' => $user->email,
                 'no_hp_pemesan' => $user->no_hp,
                 'tanggal' => $request->tanggal,
-                'jam_mulai' => $jamMulai . ':00',
-                'jam_selesai' => $jamSelesai . ':00',
+                'jam_mulai' => $jamMulai.':00',
+                'jam_selesai' => $jamSelesai.':00',
                 'total_harga' => $harga,
                 'status_bayar' => Booking::STATUS_BAYAR_KERANJANG,
                 'status_booking' => Booking::STATUS_DRAFT,
@@ -507,13 +515,13 @@ class PenyewaController extends Controller
         ]);
 
         // Jika belum login, simpan payload pemesanan dan arahkan ke login dengan guest intended
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             session([
                 'pending_direct_booking' => [
                     'lapangan_id' => $request->lapangan_id,
                     'tanggal' => $request->tanggal,
                     'slots' => $request->slots,
-                ]
+                ],
             ]);
 
             return redirect()->guest(route('login', ['mode' => 'login']))
@@ -523,13 +531,13 @@ class PenyewaController extends Controller
         $user = Auth::user();
 
         // 1. Validasi Akun: Wajib verifikasi 2-langkah sebelum memesan
-        if ($user->isPenyewa() && !$user->isFullyVerified()) {
+        if ($user->isPenyewa() && ! $user->isFullyVerified()) {
             session([
                 'pending_direct_booking' => [
                     'lapangan_id' => $request->lapangan_id,
                     'tanggal' => $request->tanggal,
                     'slots' => $request->slots,
-                ]
+                ],
             ]);
 
             return redirect()->route('auth.verifikasi')
@@ -569,7 +577,7 @@ class PenyewaController extends Controller
             }
 
             // 4. Validasi sesi yang telah terlewat dibanding waktu Asia/Jakarta
-            $slotStartCarbon = Carbon::parse($request->tanggal . ' ' . $jamMulai, 'Asia/Jakarta');
+            $slotStartCarbon = Carbon::parse($request->tanggal.' '.$jamMulai, 'Asia/Jakarta');
             if ($slotStartCarbon->lessThanOrEqualTo($now)) {
                 return back()->with('error', "Sesi jadwal {$jamMulai} - {$jamSelesai} telah terlewat dibanding waktu sekarang dan tidak dapat dipesan.");
             }
@@ -582,7 +590,7 @@ class PenyewaController extends Controller
             $harga = $targetCourt->hitungTarif($request->tanggal, $jamMulai) ?? 80000;
 
             $booking = Booking::create([
-                'kode_booking' => 'GRS-' . date('Ymd') . '-' . strtoupper(Str::random(5)),
+                'kode_booking' => 'GRS-'.date('Ymd').'-'.strtoupper(Str::random(5)),
                 'kode_e_ticket' => null,
                 'user_id' => $user->id,
                 'petugas_id' => null,
@@ -592,8 +600,8 @@ class PenyewaController extends Controller
                 'email_pemesan' => $user->email,
                 'no_hp_pemesan' => $user->no_hp,
                 'tanggal' => $request->tanggal,
-                'jam_mulai' => $jamMulai . ':00',
-                'jam_selesai' => $jamSelesai . ':00',
+                'jam_mulai' => $jamMulai.':00',
+                'jam_selesai' => $jamSelesai.':00',
                 'total_harga' => $harga,
                 'status_bayar' => Booking::STATUS_BAYAR_BELUM,
                 'status_booking' => Booking::STATUS_MENUNGGU,
@@ -660,7 +668,7 @@ class PenyewaController extends Controller
     public function cekStatusPesananJson(Request $request): JsonResponse
     {
         $userId = Auth::id();
-        if (!$userId) {
+        if (! $userId) {
             return response()->json(['success' => false, 'bookings' => []]);
         }
 
@@ -698,12 +706,12 @@ class PenyewaController extends Controller
                 'status_booking' => $b->status_booking,
                 'status_bayar' => $b->status_bayar,
                 'scanned_at' => $b->scanned_at ? $b->scanned_at->format('Y-m-d H:i:s') : null,
-                'is_scanned' => !is_null($b->scanned_at),
+                'is_scanned' => ! is_null($b->scanned_at),
                 'nama_court' => $b->lapangan->nama_court ?? 'Court',
                 'nama_gor' => $b->lapangan->nama_gor ?? 'GOR Garés',
                 'tanggal_formatted' => $b->tanggal ? Carbon::parse($b->tanggal)->locale('id')->isoFormat('dddd, D MMMM Y') : '',
-                'jam_sesi' => substr($b->jam_mulai, 0, 5) . ' – ' . substr($b->jam_selesai, 0, 5) . ' WIB',
-                'total_harga_formatted' => 'Rp ' . number_format($b->total_harga, 0, ',', '.'),
+                'jam_sesi' => substr($b->jam_mulai, 0, 5).' – '.substr($b->jam_selesai, 0, 5).' WIB',
+                'total_harga_formatted' => 'Rp '.number_format($b->total_harga, 0, ',', '.'),
                 'email_pemesan' => $email,
                 'webmail_url' => $webmailUrl,
                 'kontak_petugas' => $kontakPetugas,
@@ -726,8 +734,10 @@ class PenyewaController extends Controller
     {
         if ($booking->user_id === Auth::id() && $booking->status_bayar === Booking::STATUS_BAYAR_KERANJANG) {
             $booking->delete();
+
             return back()->with('success', 'Item berhasil dihapus dari keranjang.');
         }
+
         return back()->with('error', 'Item tidak valid untuk dihapus.');
     }
 
@@ -737,14 +747,15 @@ class PenyewaController extends Controller
     public function hapusKeranjangMassal(Request $request): RedirectResponse
     {
         $ids = $request->input('selected_ids', []);
-        if (!empty($ids)) {
+        if (! empty($ids)) {
             Booking::where('user_id', Auth::id())
                 ->where('status_bayar', Booking::STATUS_BAYAR_KERANJANG)
                 ->whereIn('id', $ids)
                 ->delete();
 
-            return back()->with('success', count($ids) . ' item berhasil dihapus dari keranjang.');
+            return back()->with('success', count($ids).' item berhasil dihapus dari keranjang.');
         }
+
         return back()->with('warning', 'Tidak ada item terpilih.');
     }
 
@@ -754,14 +765,15 @@ class PenyewaController extends Controller
     public function hapusRiwayatMassal(Request $request): RedirectResponse
     {
         $ids = $request->input('selected_ids', []);
-        if (!empty($ids)) {
+        if (! empty($ids)) {
             Booking::where('user_id', Auth::id())
                 ->whereIn('status_booking', [Booking::STATUS_SELESAI, Booking::STATUS_DIBATALKAN, Booking::STATUS_HANGUS])
                 ->whereIn('id', $ids)
                 ->delete();
 
-            return back()->with('success', count($ids) . ' data riwayat berhasil dihapus.');
+            return back()->with('success', count($ids).' data riwayat berhasil dihapus.');
         }
+
         return back()->with('warning', 'Tidak ada riwayat terpilih.');
     }
 
@@ -775,7 +787,7 @@ class PenyewaController extends Controller
         }
 
         // Cek status booking yang valid untuk di-reject
-        if (!in_array($booking->status_booking, [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_MENUNGGU])) {
+        if (! in_array($booking->status_booking, [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_MENUNGGU])) {
             return back()->with('error', 'Pesanan dengan status ini tidak dapat dibatalkan.');
         }
 
@@ -829,14 +841,14 @@ class PenyewaController extends Controller
      */
     public function prosesPayment(Request $request)
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->guest(route('login', ['mode' => 'login']))
                 ->with('info', 'Silakan masuk terlebih dahulu untuk melanjutkan pembayaran.');
         }
 
         // Ambil booking_ids dari query parameter atau form
         $bookingIdsStr = $request->input('booking_ids');
-        if (!$bookingIdsStr) {
+        if (! $bookingIdsStr) {
             return redirect()->route('pesanan.index', ['tab' => 'keranjang'])
                 ->with('warning', 'Pilih item jadwal yang ingin dibayar.');
         }
@@ -882,7 +894,7 @@ class PenyewaController extends Controller
      */
     public function konfirmasiPayment(Request $request): RedirectResponse
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
@@ -910,7 +922,7 @@ class PenyewaController extends Controller
                 ->whereIn('status_booking', [Booking::STATUS_MENUNGGU, Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI])
                 ->where(function ($q) use ($b) {
                     $q->where('jam_mulai', '<', $b->jam_selesai)
-                      ->where('jam_selesai', '>', $b->jam_mulai);
+                        ->where('jam_selesai', '>', $b->jam_mulai);
                 })
                 ->exists();
 
@@ -928,10 +940,10 @@ class PenyewaController extends Controller
                 }
 
                 $gorKode = $booking->lapangan->gor_kode ?? 'GOR';
-                $eTicketCode = 'ETK-' . $gorKode . '-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+                $eTicketCode = 'ETK-'.$gorKode.'-'.date('Ymd').'-'.strtoupper(Str::random(6));
 
                 // Batas reject: 2 jam sebelum jam sesi dimulai pada hari H
-                $sesiStart = Carbon::parse($booking->tanggal->format('Y-m-d') . ' ' . $booking->jam_mulai);
+                $sesiStart = Carbon::parse($booking->tanggal->format('Y-m-d').' '.$booking->jam_mulai);
                 $batasReject = $sesiStart->copy()->subHours(2);
                 if ($batasReject->isPast()) {
                     $batasReject = Carbon::now()->addHours(2);
@@ -949,7 +961,7 @@ class PenyewaController extends Controller
                     Auth::id(),
                     User::ROLE_PENYEWA,
                     'PEMBAYARAN_BERHASIL',
-                    "Pembayaran reservasi {$booking->kode_booking} (Rp " . number_format($booking->total_harga, 0, ',', '.') . ") via {$request->metode_pembayaran} berhasil. Menunggu konfirmasi petugas.",
+                    "Pembayaran reservasi {$booking->kode_booking} (Rp ".number_format($booking->total_harga, 0, ',', '.').") via {$request->metode_pembayaran} berhasil. Menunggu konfirmasi petugas.",
                     $request->ip()
                 );
             }
@@ -969,13 +981,13 @@ class PenyewaController extends Controller
      */
     public function unduhETicketPdf(Booking $booking)
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
         // Validasi hak akses: pemilik booking, atau admin/petugas
         $user = Auth::user();
-        if ($booking->user_id !== $user->id && !$user->isAdmin() && !$user->isPetugas()) {
+        if ($booking->user_id !== $user->id && ! $user->isAdmin() && ! $user->isPetugas()) {
             abort(403, 'Anda tidak memiliki hak akses atas E-Ticket ini.');
         }
 
@@ -987,14 +999,14 @@ class PenyewaController extends Controller
         $booking->load(['lapangan.jenisLapangan', 'user', 'petugas']);
 
         $code = $booking->kode_e_ticket ?: $booking->kode_booking;
-        $barcodeSvg = \App\Services\BarcodeService::getCode128Svg($code, 55, 2);
-        $qrCodeUrl = \App\Services\BarcodeService::getQrCodeUrl($code, 220);
+        $barcodeSvg = BarcodeService::getCode128Svg($code, 55, 2);
+        $qrCodeUrl = BarcodeService::getQrCodeUrl($code, 220);
 
         $pdf = Pdf::loadView('penyewa.e-ticket-pdf', compact('booking', 'barcodeSvg', 'qrCodeUrl'))
             ->setOption(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true])
             ->setPaper('a4', 'portrait');
 
-        $fileName = 'E-Ticket-' . $code . '.pdf';
+        $fileName = 'E-Ticket-'.$code.'.pdf';
 
         if (request()->query('stream') == '1') {
             return $pdf->stream($fileName);
@@ -1008,13 +1020,13 @@ class PenyewaController extends Controller
      */
     public function unduhBarcode(Booking $booking)
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
         // Validasi hak akses: pemilik booking, atau admin/petugas
         $user = Auth::user();
-        if ($booking->user_id !== $user->id && !$user->isAdmin() && !$user->isPetugas()) {
+        if ($booking->user_id !== $user->id && ! $user->isAdmin() && ! $user->isPetugas()) {
             abort(403, 'Anda tidak memiliki hak akses atas Barcode ini.');
         }
 
@@ -1024,11 +1036,11 @@ class PenyewaController extends Controller
         }
 
         $code = $booking->kode_e_ticket ?: $booking->kode_booking;
-        $svg = \App\Services\BarcodeService::getCode128Svg($code, 80, 2);
+        $svg = BarcodeService::getCode128Svg($code, 80, 2);
 
         return response($svg, 200, [
             'Content-Type' => 'image/svg+xml',
-            'Content-Disposition' => 'attachment; filename="Barcode-' . $code . '.svg"',
+            'Content-Disposition' => 'attachment; filename="Barcode-'.$code.'.svg"',
         ]);
     }
 
@@ -1055,7 +1067,7 @@ class PenyewaController extends Controller
                             'status_bayar' => Booking::STATUS_BAYAR_LUNAS,
                             'status_booking' => Booking::STATUS_MENUNGGU,
                             'metode_pembayaran' => $payload['payment_type'] ?? 'Midtrans',
-                            'kode_e_ticket' => $booking->kode_e_ticket ?: 'ETK-' . strtoupper(Str::random(8)),
+                            'kode_e_ticket' => $booking->kode_e_ticket ?: 'ETK-'.strtoupper(Str::random(8)),
                         ]);
 
                         AuditLog::catat(
@@ -1113,6 +1125,7 @@ class PenyewaController extends Controller
     public function profil()
     {
         $user = Auth::user();
+
         return view('penyewa.profil', compact('user'));
     }
 
@@ -1172,7 +1185,7 @@ class PenyewaController extends Controller
             'password_baru.confirmed' => 'Konfirmasi password baru tidak cocok.',
         ]);
 
-        if (!Hash::check($request->password_lama, $user->password)) {
+        if (! Hash::check($request->password_lama, $user->password)) {
             return back()->withErrors(['password_lama' => 'Password lama Anda tidak sesuai.'])->withInput();
         }
 
@@ -1199,18 +1212,18 @@ class PenyewaController extends Controller
      */
     protected function isSlotBooked(int $lapanganId, string $tanggal, string $jamMulai, string $jamSelesai): bool
     {
-        $jamMulaiFormatted = strlen($jamMulai) === 5 ? $jamMulai . ':00' : $jamMulai;
-        $jamSelesaiFormatted = strlen($jamSelesai) === 5 ? $jamSelesai . ':00' : $jamSelesai;
+        $jamMulaiFormatted = strlen($jamMulai) === 5 ? $jamMulai.':00' : $jamMulai;
+        $jamSelesaiFormatted = strlen($jamSelesai) === 5 ? $jamSelesai.':00' : $jamSelesai;
 
         return Booking::where('lapangan_id', $lapanganId)
             ->where('tanggal', $tanggal)
             ->whereIn('status_booking', [Booking::STATUS_TERKONFIRMASI, Booking::STATUS_SELESAI, Booking::STATUS_MENUNGGU])
             ->where(function ($q) use ($jamMulaiFormatted, $jamSelesaiFormatted) {
                 $q->where('jam_mulai', $jamMulaiFormatted)
-                  ->orWhere(function ($sub) use ($jamMulaiFormatted, $jamSelesaiFormatted) {
-                      $sub->where('jam_mulai', '<', $jamSelesaiFormatted)
-                          ->where('jam_selesai', '>', $jamMulaiFormatted);
-                  });
+                    ->orWhere(function ($sub) use ($jamMulaiFormatted, $jamSelesaiFormatted) {
+                        $sub->where('jam_mulai', '<', $jamSelesaiFormatted)
+                            ->where('jam_selesai', '>', $jamMulaiFormatted);
+                    });
             })
             ->exists();
     }
@@ -1218,25 +1231,19 @@ class PenyewaController extends Controller
     /**
      * Generate slot jam 1 jam-an untuk satu court pada tanggal tertentu.
      */
-    protected function generateSlotsForCourt(Lapangan $court, Carbon $carbonDate, ?\Illuminate\Support\Collection $bookedBookings = null): array
+    protected function generateSlotsForCourt(Lapangan $court, Carbon $carbonDate, ?Collection $bookedBookings = null): array
     {
-        $isWeekend = $carbonDate->isWeekend();
-        $jamBuka = $isWeekend ? ($court->jam_buka_weekend ?: $court->jam_buka) : ($court->jam_buka_weekday ?: $court->jam_buka);
-        $jamTutup = $isWeekend ? ($court->jam_tutup_weekend ?: $court->jam_tutup) : ($court->jam_tutup_weekday ?: $court->jam_tutup);
-        $bukaHour = (int) explode(':', $jamBuka)[0];
-        $tutupHour = (int) explode(':', $jamTutup)[0];
-        if ($tutupHour <= $bukaHour) {
-            $tutupHour = 23;
-        }
-
-        $lampuHour = (int) explode(':', $court->jam_mulai_lampu)[0];
+        $sessionMeta = $this->sessionMetaForCourt($court, $carbonDate);
+        $bukaHour = (int) explode(':', $sessionMeta['open'])[0];
+        $tutupHour = (int) explode(':', $sessionMeta['close'])[0];
+        $lampuHour = (int) explode(':', $sessionMeta['lampu'])[0];
         $slots = [];
         $tersediaCount = 0;
 
         $now = Carbon::now('Asia/Jakarta');
         $tzDate = $carbonDate->copy()->setTimezone('Asia/Jakarta');
         $isToday = $tzDate->isToday();
-        $isPastDate = $tzDate->isPast() && !$isToday;
+        $isPastDate = $tzDate->isPast() && ! $isToday;
 
         for ($hour = $bukaHour; $hour < $tutupHour; $hour++) {
             $startStr = sprintf('%02d:00', $hour);
@@ -1258,7 +1265,7 @@ class PenyewaController extends Controller
             $harga = $court->hitungTarif($carbonDate, $startStr) ?? 80000;
 
             // Tersedia HANYA jika belum dibooking dan court aktif
-            $isAvailable = (!$isBooked && $court->status === Lapangan::STATUS_AKTIF);
+            $isAvailable = (! $isBooked && $court->status === Lapangan::STATUS_AKTIF);
 
             if ($isAvailable) {
                 $tersediaCount++;
@@ -1281,5 +1288,66 @@ class PenyewaController extends Controller
             'tersedia_count' => $tersediaCount,
             'total_count' => count($slots),
         ];
+    }
+
+    /**
+     * Ambil cabor unik dari court yang benar-benar berada di GOR aktif.
+     */
+    protected function availableSportsForCourts(Collection $courts): array
+    {
+        return $courts
+            ->map(fn (Lapangan $court) => trim((string) $court->jenisLapangan?->nama))
+            ->filter()
+            ->unique(fn (string $sport) => mb_strtolower($sport))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Rentang sesi yang dipakai filter mengikuti jam operasional pada tanggal terpilih.
+     */
+    protected function sessionMetaForCourt(Lapangan $court, Carbon $carbonDate): array
+    {
+        $isWeekend = $carbonDate->isWeekend();
+        $open = $this->normalizeScheduleTime(
+            $isWeekend ? ($court->jam_buka_weekend ?: $court->jam_buka) : ($court->jam_buka_weekday ?: $court->jam_buka),
+            '08:00'
+        );
+        $close = $this->normalizeScheduleTime(
+            $isWeekend ? ($court->jam_tutup_weekend ?: $court->jam_tutup) : ($court->jam_tutup_weekday ?: $court->jam_tutup),
+            '22:00'
+        );
+
+        if ($close <= $open) {
+            $open = '08:00';
+            $close = '22:00';
+        }
+
+        $lampu = $this->normalizeScheduleTime($court->jam_mulai_lampu, '17:00');
+        if ($lampu < $open) {
+            $lampu = $open;
+        } elseif ($lampu > $close) {
+            $lampu = $close;
+        }
+
+        return compact('open', 'lampu', 'close');
+    }
+
+    /**
+     * Normalisasi TIME TiDB ke format yang aman untuk label dan perbandingan slot.
+     */
+    protected function normalizeScheduleTime(?string $time, string $fallback): string
+    {
+        if (! preg_match('/^(\d{1,2}):(\d{2})/', (string) $time, $matches)) {
+            return $fallback;
+        }
+
+        $hour = (int) $matches[1];
+        $minute = (int) $matches[2];
+        if ($hour > 24 || $minute > 59 || ($hour === 24 && $minute !== 0)) {
+            return $fallback;
+        }
+
+        return sprintf('%02d:%02d', $hour, $minute);
     }
 }
